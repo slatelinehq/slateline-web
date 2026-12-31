@@ -9,6 +9,7 @@ export type PublicFoodEntry = {
   review: string | null;
   logged_date: string;
   created_at: string;
+  is_revisit: boolean;
   profile: {
     username: string;
     display_name: string | null;
@@ -60,7 +61,7 @@ export async function getCachedCityDirectory(): Promise<{
   cacheLife({ stale: 60, revalidate: 300, expire: 900 });
 
   const supabase = createPublicClient();
-  const { data } = await supabase.from("places").select("city").limit(500);
+  const { data } = await supabase.rpc("get_city_place_counts");
 
   const cityCounts: Record<string, number> = {};
   const extraCities = new Set<string>();
@@ -68,7 +69,7 @@ export async function getCachedCityDirectory(): Promise<{
   for (const row of data ?? []) {
     const city = row.city?.trim();
     if (!city) continue;
-    cityCounts[city] = (cityCounts[city] ?? 0) + 1;
+    cityCounts[city] = Number(row.place_count) || 0;
     if (!(MAJOR_CITIES as readonly string[]).includes(city)) {
       extraCities.add(city);
     }
@@ -124,6 +125,7 @@ export async function getCachedPublicRecentEntries(
       review,
       logged_date,
       created_at,
+      is_revisit,
       profiles!entries_user_id_fkey ( username, display_name, avatar_url, curator_badge ),
       food_entries (
         dish_name,
@@ -157,6 +159,7 @@ export async function getCachedPublicRecentEntries(
       review: row.review,
       logged_date: row.logged_date,
       created_at: row.created_at,
+      is_revisit: Boolean(row.is_revisit),
       profile: p
         ? {
             username: p.username,

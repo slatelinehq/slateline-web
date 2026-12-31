@@ -49,6 +49,9 @@ type FoodDiaryViewProps = {
   initialYear?: string;
   initialMonth?: string;
   initialMinRating?: string;
+  initialCity?: string;
+  initialRevisitOnly?: boolean;
+  initialWithReview?: boolean;
 };
 
 function formatMonthHeading(isoMonth: string): string {
@@ -76,18 +79,29 @@ function getDayAndWeekday(isoDate: string): { day: string; weekday: string } {
 
 function buildDiaryUrl(
   basePath: string,
-  year: string,
-  month: string,
-  minRating: string
+  filters: {
+    year: string;
+    month: string;
+    minRating: string;
+    city: string;
+    revisitOnly: boolean;
+    withReview: boolean;
+  }
 ): string {
   const [pathOnly, existingQuery] = basePath.split("?");
   const params = new URLSearchParams(existingQuery ?? "");
-  if (year) params.set("year", year);
+  if (filters.year) params.set("year", filters.year);
   else params.delete("year");
-  if (month) params.set("month", month);
+  if (filters.month) params.set("month", filters.month);
   else params.delete("month");
-  if (minRating) params.set("minRating", minRating);
+  if (filters.minRating) params.set("minRating", filters.minRating);
   else params.delete("minRating");
+  if (filters.city) params.set("city", filters.city);
+  else params.delete("city");
+  if (filters.revisitOnly) params.set("revisits", "1");
+  else params.delete("revisits");
+  if (filters.withReview) params.set("reviewed", "1");
+  else params.delete("reviewed");
   const qs = params.toString();
   return qs ? `${pathOnly}?${qs}` : pathOnly;
 }
@@ -99,13 +113,16 @@ export function FoodDiaryView({
   initialYear = "",
   initialMonth = "",
   initialMinRating = "",
+  initialCity = "",
+  initialRevisitOnly = false,
+  initialWithReview = false,
 }: FoodDiaryViewProps) {
   const router = useRouter();
   const [expandedReviews, setExpandedReviews] = useState<Set<string>>(
     () => new Set()
   );
 
-  // Detect repeat visits ("Re-ate"): an entry is a repeat if there is an earlier entry
+  // Detect repeat visits ("Revisit"): explicit entry.is_revisit OR earlier entry
   // for the same place_id + normalized dish_name (by logged_date, then created_at)
   const repeatEntryIds = useMemo(() => {
     const chrono = [...entries].sort((a, b) => {
@@ -117,6 +134,9 @@ export function FoodDiaryView({
     const repeats = new Set<string>();
 
     for (const entry of chrono) {
+      if (entry.is_revisit) {
+        repeats.add(entry.id);
+      }
       const placeId = entry.food?.place?.id;
       const dish = entry.food?.dish_name?.trim().toLowerCase();
       if (!placeId || !dish) continue;
@@ -130,12 +150,12 @@ export function FoodDiaryView({
     return repeats;
   }, [entries]);
 
-  // Summary stats across ALL entries for this user
+  // Summary stats & filter choices across ALL entries for this user
   const stats = useMemo(() => {
     const currentYear = String(new Date().getFullYear());
     let thisYearCount = 0;
     const uniqueSpots = new Set<string>();
-    const uniqueCities = new Set<string>();
+    const uniqueCitiesMap = new Map<string, string>();
     const yearsSet = new Set<string>();
 
     for (const entry of entries) {
@@ -146,7 +166,8 @@ export function FoodDiaryView({
       }
       if (entry.food?.place?.id) uniqueSpots.add(entry.food.place.id);
       if (entry.food?.place?.city) {
-        uniqueCities.add(entry.food.place.city.trim().toLowerCase());
+        const clean = entry.food.place.city.trim();
+        if (clean) uniqueCitiesMap.set(clean.toLowerCase(), clean);
       }
     }
 
@@ -154,7 +175,10 @@ export function FoodDiaryView({
       totalMeals: entries.length,
       thisYearCount,
       uniqueSpots: uniqueSpots.size,
-      cities: uniqueCities.size,
+      cities: uniqueCitiesMap.size,
+      cityList: Array.from(uniqueCitiesMap.values()).sort((a, b) =>
+        a.localeCompare(b)
+      ),
       years: Array.from(yearsSet).sort((a, b) => b.localeCompare(a)),
     };
   }, [entries]);
@@ -169,14 +193,38 @@ export function FoodDiaryView({
       if (initialMonth && entry.logged_date.slice(5, 7) !== initialMonth) {
         return false;
       }
+      if (
+        initialCity &&
+        entry.food?.place?.city?.toLowerCase() !== initialCity.toLowerCase()
+      ) {
+        return false;
+      }
       if (minRatingNum > 0) {
         if (entry.rating === null || Number(entry.rating) < minRatingNum) {
           return false;
         }
       }
+      if (initialRevisitOnly && !repeatEntryIds.has(entry.id)) {
+        return false;
+      }
+      if (
+        initialWithReview &&
+        !(entry.review && entry.review.trim().length > 0)
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [entries, initialYear, initialMonth, minRatingNum]);
+  }, [
+    entries,
+    initialYear,
+    initialMonth,
+    initialCity,
+    minRatingNum,
+    initialRevisitOnly,
+    initialWithReview,
+    repeatEntryIds,
+  ]);
 
   const groupedByMonth = useMemo(() => {
     const map = new Map<
@@ -204,20 +252,41 @@ export function FoodDiaryView({
     });
   }
 
-  function applyFilters(next: {
+  function applyFilters(patch: {
     year?: string;
     month?: string;
     minRating?: string;
+    city?: string;
+    revisitOnly?: boolean;
+    withReview?: boolean;
   }) {
-    const yr = next.year !== undefined ? next.year : initialYear;
-    const mo = next.month !== undefined ? next.month : initialMonth;
-    const mr =
-      next.minRating !== undefined ? next.minRating : initialMinRating;
-    router.push(buildDiaryUrl(basePath, yr, mo, mr), { scroll: false });
+    router.push(
+      buildDiaryUrl(basePath, {
+        year: patch.year !== undefined ? patch.year : initialYear,
+        month: patch.month !== undefined ? patch.month : initialMonth,
+        minRating:
+          patch.minRating !== undefined ? patch.minRating : initialMinRating,
+        city: patch.city !== undefined ? patch.city : initialCity,
+        revisitOnly:
+          patch.revisitOnly !== undefined
+            ? patch.revisitOnly
+            : initialRevisitOnly,
+        withReview:
+          patch.withReview !== undefined
+            ? patch.withReview
+            : initialWithReview,
+      }),
+      { scroll: false }
+    );
   }
 
   const hasActiveFilters = Boolean(
-    initialYear || initialMonth || initialMinRating
+    initialYear ||
+      initialMonth ||
+      initialMinRating ||
+      initialCity ||
+      initialRevisitOnly ||
+      initialWithReview
   );
 
   return (
@@ -251,7 +320,7 @@ export function FoodDiaryView({
       </div>
 
       {/* Filters + owner CTAs */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <select
             aria-label="Filter diary by year"
@@ -282,10 +351,24 @@ export function FoodDiaryView({
           </select>
 
           <select
+            aria-label="Filter diary by city"
+            value={initialCity}
+            onChange={(e) => applyFilters({ city: e.target.value })}
+            className="min-h-11 rounded-xl border border-border-strong bg-background px-3 text-xs font-medium text-foreground focus:border-accent focus:outline-none sm:min-h-9"
+          >
+            <option value="">All cities</option>
+            {stats.cityList.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
+          </select>
+
+          <select
             aria-label="Filter diary by minimum rating"
             value={initialMinRating}
             onChange={(e) => applyFilters({ minRating: e.target.value })}
-            className="col-span-2 min-h-11 rounded-xl border border-border-strong bg-background px-3 text-xs font-medium text-foreground focus:border-accent focus:outline-none sm:col-span-1 sm:min-h-9"
+            className="min-h-11 rounded-xl border border-border-strong bg-background px-3 text-xs font-medium text-foreground focus:border-accent focus:outline-none sm:min-h-9"
           >
             {RATING_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -294,11 +377,45 @@ export function FoodDiaryView({
             ))}
           </select>
 
+          <button
+            type="button"
+            aria-pressed={initialRevisitOnly}
+            onClick={() => applyFilters({ revisitOnly: !initialRevisitOnly })}
+            className={`inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-9 ${
+              initialRevisitOnly
+                ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                : "border-border bg-background text-muted hover:border-border-strong hover:text-foreground"
+            }`}
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            Revisits only
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={initialWithReview}
+            onClick={() => applyFilters({ withReview: !initialWithReview })}
+            className={`inline-flex min-h-11 items-center justify-center rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-9 ${
+              initialWithReview
+                ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                : "border-border bg-background text-muted hover:border-border-strong hover:text-foreground"
+            }`}
+          >
+            With review
+          </button>
+
           {hasActiveFilters && (
             <button
               type="button"
               onClick={() =>
-                applyFilters({ year: "", month: "", minRating: "" })
+                applyFilters({
+                  year: "",
+                  month: "",
+                  minRating: "",
+                  city: "",
+                  revisitOnly: false,
+                  withReview: false,
+                })
               }
               className="col-span-2 inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface-muted px-3 text-xs font-medium text-muted transition-colors hover:text-foreground sm:col-span-1 sm:min-h-9"
             >
@@ -308,12 +425,15 @@ export function FoodDiaryView({
         </div>
 
         {isOwner && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
             <Link
               href="/log?when=past"
               className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:border-border-strong sm:min-h-9 sm:flex-none"
             >
-              <CalendarPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <CalendarPlus
+                className="h-3.5 w-3.5 text-accent"
+                aria-hidden="true"
+              />
               Log past meal
             </Link>
             <Link
@@ -341,7 +461,7 @@ export function FoodDiaryView({
           </p>
           <p className="mt-1 text-xs text-muted">
             {hasActiveFilters
-              ? "Try choosing a different year, month, or rating threshold."
+              ? "Try adjusting your year, month, city, rating, or revisit filters."
               : isOwner
                 ? "Log what you ate today or backfill a memorable meal from the past."
                 : "Meals logged to this diary will appear here in chronological order."}
@@ -359,7 +479,10 @@ export function FoodDiaryView({
                 href="/log?when=past"
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-medium text-foreground hover:border-border-strong sm:min-h-9"
               >
-                <CalendarPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <CalendarPlus
+                  className="h-3.5 w-3.5 text-accent"
+                  aria-hidden="true"
+                />
                 Log past meal
               </Link>
             </div>
@@ -387,7 +510,7 @@ export function FoodDiaryView({
                   const { day, weekday } = getDayAndWeekday(entry.logged_date);
                   const dishName = entry.food?.dish_name ?? "Untitled dish";
                   const place = entry.food?.place;
-                  const isRepeat = repeatEntryIds.has(entry.id);
+                  const isRevisit = repeatEntryIds.has(entry.id);
                   const hasReview = Boolean(
                     entry.review && entry.review.trim().length > 0
                   );
@@ -396,7 +519,7 @@ export function FoodDiaryView({
                   return (
                     <li
                       key={entry.id}
-                      className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
+                      className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-surface-muted/60 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
                     >
                       <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
                         {/* Day badge */}
@@ -411,13 +534,14 @@ export function FoodDiaryView({
                           )}
                         </div>
 
-                        {/* 40x40 thumbnail or typographic tile */}
+                        {/* 40x40 thumbnail or icon tile */}
                         <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-muted">
                           {entry.food?.photo_url ? (
                             <Image
                               src={entry.food.photo_url}
                               alt={dishName}
                               fill
+                              quality={82}
                               sizes="40px"
                               className="object-cover"
                             />
@@ -435,16 +559,16 @@ export function FoodDiaryView({
                             <span className="break-words text-sm font-semibold text-foreground">
                               {dishName}
                             </span>
-                            {isRepeat && (
+                            {isRevisit && (
                               <span
-                                title="Re-ate — you logged this dish at this spot before"
+                                title="Revisit"
                                 className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent-soft-fg"
                               >
                                 <RotateCcw
                                   className="h-2.5 w-2.5"
                                   aria-hidden="true"
                                 />
-                                Re-ate
+                                Revisit
                               </span>
                             )}
                           </div>
@@ -494,34 +618,60 @@ export function FoodDiaryView({
                             )}
                         </div>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                           {hasReview && (
                             <button
                               type="button"
                               onClick={() => toggleReview(entry.id)}
                               aria-expanded={isExpanded}
                               aria-label={
-                                isExpanded ? "Hide review note" : "Read review note"
+                                isExpanded
+                                  ? "Hide review note"
+                                  : "Read review note"
                               }
                               className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-background px-2.5 text-xs font-medium text-muted transition-colors hover:border-border-strong hover:text-foreground sm:min-h-7"
                             >
                               <span>{isExpanded ? "Hide" : "Note"}</span>
                               {isExpanded ? (
-                                <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                                <ChevronUp
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
                               ) : (
-                                <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                                <ChevronDown
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
                               )}
                             </button>
                           )}
 
                           {isOwner && (
                             <>
+                              {place && (
+                                <Link
+                                  href={`/log?spot=${place.id}&dish=${encodeURIComponent(
+                                    dishName
+                                  )}&price=${entry.food?.price_inr ?? ""}&revisit=1`}
+                                  aria-label={`Log revisit of ${dishName}`}
+                                  className="inline-flex min-h-11 items-center gap-1 rounded-full border border-transparent px-2.5 text-xs font-medium text-muted transition-colors hover:border-accent/30 hover:bg-accent-soft hover:text-accent-soft-fg sm:min-h-7 sm:px-2"
+                                >
+                                  <RotateCcw
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Revisit</span>
+                                </Link>
+                              )}
                               <Link
                                 href={`/log?edit=${entry.id}`}
                                 aria-label={`Edit ${dishName}`}
                                 className="inline-flex min-h-11 items-center gap-1 rounded-full border border-transparent px-2.5 text-xs font-medium text-muted transition-colors hover:border-border hover:bg-surface-muted hover:text-foreground sm:min-h-7 sm:px-2"
                               >
-                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                <Pencil
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
                                 <span>Edit</span>
                               </Link>
                               <DeleteEntryButton

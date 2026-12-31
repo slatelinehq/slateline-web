@@ -1,5 +1,6 @@
-import { MapPin, Users, Utensils } from "lucide-react";
+import { RotateCcw, Users, Utensils, X } from "lucide-react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
@@ -7,6 +8,7 @@ import { CuratorBadge } from "@/components/curator-badge";
 import { EntryCard } from "@/components/entry-card";
 import { FollowButton } from "@/components/follow-button";
 import { getAuthSession } from "@/lib/auth";
+import { assignUniqueImagesForCities } from "@/lib/editorial-images";
 import { MAJOR_CITIES } from "@/lib/external-places";
 import {
   getCachedCityDirectory,
@@ -24,6 +26,10 @@ type CommunityPageProps = {
   searchParams: Promise<{
     city?: string | string[];
     sort?: string | string[];
+    minRating?: string | string[];
+    reviewed?: string | string[];
+    photos?: string | string[];
+    revisits?: string | string[];
   }>;
 };
 
@@ -31,13 +37,32 @@ async function CommunityContent({ searchParams }: CommunityPageProps) {
   const resolved = await searchParams;
   const rawCity = Array.isArray(resolved.city) ? resolved.city[0] : resolved.city;
   const rawSort = Array.isArray(resolved.sort) ? resolved.sort[0] : resolved.sort;
+  const rawMinRating = Array.isArray(resolved.minRating)
+    ? resolved.minRating[0]
+    : resolved.minRating;
+  const rawReviewed = Array.isArray(resolved.reviewed)
+    ? resolved.reviewed[0]
+    : resolved.reviewed;
+  const rawPhotos = Array.isArray(resolved.photos)
+    ? resolved.photos[0]
+    : resolved.photos;
+  const rawRevisits = Array.isArray(resolved.revisits)
+    ? resolved.revisits[0]
+    : resolved.revisits;
+
   const activeCity = rawCity?.trim() || "All";
-  const sortMode = rawSort === "popular" ? "popular" : "recent";
+  const sortMode: "recent" | "popular" | "rating" =
+    rawSort === "popular" || rawSort === "rating" ? rawSort : "recent";
+  const minRating = rawMinRating?.trim() || "";
+  const minRatingNum = minRating ? Number.parseFloat(minRating) : null;
+  const reviewedOnly = rawReviewed === "1";
+  const photosOnly = rawPhotos === "1";
+  const revisitsOnly = rawRevisits === "1";
 
   const supabase = await createClient();
   const [{ userId }, allItems, cityDir, membersRes] = await Promise.all([
     getAuthSession(),
-    getCachedPublicRecentEntries(36),
+    getCachedPublicRecentEntries(48),
     getCachedCityDirectory(),
     supabase
       .from("profiles")
@@ -75,12 +100,31 @@ async function CommunityContent({ searchParams }: CommunityPageProps) {
     if (userId && row.user_id === userId) likedSet.add(row.entry_id);
   }
 
-  let filtered =
-    activeCity === "All"
-      ? allItems
-      : allItems.filter(
-          (i) => i.food?.place?.city?.toLowerCase() === activeCity.toLowerCase()
-        );
+  let filtered = allItems.filter((item) => {
+    if (
+      activeCity !== "All" &&
+      item.food?.place?.city?.toLowerCase() !== activeCity.toLowerCase()
+    ) {
+      return false;
+    }
+    if (
+      minRatingNum !== null &&
+      Number.isFinite(minRatingNum) &&
+      Number(item.rating ?? 0) < minRatingNum
+    ) {
+      return false;
+    }
+    if (reviewedOnly && !(item.review && item.review.trim().length > 0)) {
+      return false;
+    }
+    if (photosOnly && !item.food?.photo_url) {
+      return false;
+    }
+    if (revisitsOnly && !item.is_revisit) {
+      return false;
+    }
+    return true;
+  });
 
   if (sortMode === "popular") {
     filtered = [...filtered].sort((a, b) => {
@@ -88,68 +132,203 @@ async function CommunityContent({ searchParams }: CommunityPageProps) {
       if (diff !== 0) return diff;
       return b.created_at.localeCompare(a.created_at);
     });
+  } else if (sortMode === "rating") {
+    filtered = [...filtered].sort((a, b) => {
+      const diff = Number(b.rating ?? 0) - Number(a.rating ?? 0);
+      if (diff !== 0) return diff;
+      return b.created_at.localeCompare(a.created_at);
+    });
   }
 
   const members = membersRes.data ?? [];
 
-  const buildHref = (city: string, sort: string) => {
+  const buildHref = (overrides: {
+    city?: string;
+    sort?: string;
+    minRating?: string;
+    reviewed?: boolean;
+    photos?: boolean;
+    revisits?: boolean;
+  }) => {
+    const nextCity = overrides.city ?? activeCity;
+    const nextSort = overrides.sort ?? sortMode;
+    const nextMinRating = overrides.minRating ?? minRating;
+    const nextReviewed = overrides.reviewed ?? reviewedOnly;
+    const nextPhotos = overrides.photos ?? photosOnly;
+    const nextRevisits = overrides.revisits ?? revisitsOnly;
     const params = new URLSearchParams();
-    if (city !== "All") params.set("city", city);
-    if (sort === "popular") params.set("sort", "popular");
+    if (nextCity !== "All") params.set("city", nextCity);
+    if (nextSort !== "recent") params.set("sort", nextSort);
+    if (nextMinRating) params.set("minRating", nextMinRating);
+    if (nextReviewed) params.set("reviewed", "1");
+    if (nextPhotos) params.set("photos", "1");
+    if (nextRevisits) params.set("revisits", "1");
     const qs = params.toString();
     return qs ? `/community?${qs}` : "/community";
   };
 
+  const hasActiveFilters =
+    activeCity !== "All" ||
+    sortMode !== "recent" ||
+    Boolean(minRating) ||
+    reviewedOnly ||
+    photosOnly ||
+    revisitsOnly;
+
+  const citySpotlightImages = assignUniqueImagesForCities([...MAJOR_CITIES]);
+
   return (
     <div className="space-y-8">
-      {/* City Spotlights */}
+      {/* City Spotlights — mini photo banners */}
       <section className="space-y-3">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
           City Spotlights
         </h2>
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {MAJOR_CITIES.map((city) => (
-            <Link
-              key={city}
-              href={`/explore?city=${encodeURIComponent(city)}`}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:border-accent hover:text-accent sm:min-h-8"
-            >
-              <MapPin className="h-3 w-3 text-accent" aria-hidden="true" />
-              <span>{city}</span>
-              <span className="text-muted">({cityCounts.get(city) ?? 0})</span>
-            </Link>
-          ))}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-9">
+          {MAJOR_CITIES.map((city) => {
+            const img = citySpotlightImages.get(city) ?? {
+              src: "/images/food/hyderabadi-biryani.webp",
+              alt: city,
+            };
+            return (
+              <Link
+                key={city}
+                href={`/explore?city=${encodeURIComponent(city)}`}
+                className="group relative h-24 overflow-hidden rounded-xl border border-border bg-surface-muted transition-colors hover:border-border-strong"
+              >
+                <Image
+                  src={img.src}
+                  alt={img.alt}
+                  fill
+                  quality={82}
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 12vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.05]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
+                />
+                <div className="absolute inset-x-0 bottom-0 p-2 text-[#FFFDF9]">
+                  <p className="truncate font-display text-xs font-semibold leading-tight">
+                    {city}
+                  </p>
+                  <p className="text-[10px] text-white/80">
+                    {cityCounts.get(city) ?? 0} spots
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </section>
 
       <div className="grid gap-8 lg:grid-cols-[1fr_280px]">
         {/* Activity stream */}
         <section className="min-w-0 space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div
-              role="group"
-              aria-label="Sort activity"
-              className="inline-flex w-fit items-center rounded-full border border-border bg-surface-muted p-0.5"
-            >
-              {(["recent", "popular"] as const).map((mode) => (
+          <div className="space-y-3 rounded-2xl border border-border bg-surface p-3.5 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="group"
+                aria-label="Sort activity"
+                className="inline-flex w-fit flex-wrap items-center rounded-full border border-border bg-surface-muted p-0.5"
+              >
+                {(
+                  [
+                    { id: "recent", label: "Recent" },
+                    { id: "popular", label: "Most liked" },
+                    { id: "rating", label: "Highest rated" },
+                  ] as const
+                ).map((mode) => (
+                  <Link
+                    key={mode.id}
+                    href={buildHref({ sort: mode.id })}
+                    aria-current={sortMode === mode.id ? "true" : undefined}
+                    className={`inline-flex min-h-11 items-center rounded-full px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 sm:px-3 ${
+                      sortMode === mode.id
+                        ? "bg-surface text-foreground ring-1 ring-border"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    {mode.label}
+                  </Link>
+                ))}
+              </div>
+
+              {hasActiveFilters && (
                 <Link
-                  key={mode}
-                  href={buildHref(activeCity, mode)}
-                  aria-current={sortMode === mode ? "true" : undefined}
-                  className={`inline-flex min-h-11 items-center rounded-full px-4 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 sm:px-3.5 ${
-                    sortMode === mode
-                      ? "bg-surface text-foreground ring-1 ring-border"
-                      : "text-muted hover:text-foreground"
+                  href="/community"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-medium text-muted hover:border-border-strong hover:text-foreground sm:min-h-8"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  Clear filters
+                </Link>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { value: "", label: "All ratings" },
+                  { value: "4.5", label: "4.5★+" },
+                  { value: "4.0", label: "4.0★+" },
+                  { value: "3.0", label: "3.0★+" },
+                ] as const
+              ).map((opt) => (
+                <Link
+                  key={opt.value || "all"}
+                  href={buildHref({ minRating: opt.value })}
+                  aria-current={minRating === opt.value ? "true" : undefined}
+                  className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 ${
+                    minRating === opt.value
+                      ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                      : "border-border bg-background text-muted hover:text-foreground"
                   }`}
                 >
-                  {mode === "recent" ? "Recent" : "Most liked"}
+                  {opt.label}
                 </Link>
               ))}
+
+              <Link
+                href={buildHref({ reviewed: !reviewedOnly })}
+                aria-current={reviewedOnly ? "true" : undefined}
+                className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 ${
+                  reviewedOnly
+                    ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                    : "border-border bg-background text-muted hover:text-foreground"
+                }`}
+              >
+                With review
+              </Link>
+
+              <Link
+                href={buildHref({ photos: !photosOnly })}
+                aria-current={photosOnly ? "true" : undefined}
+                className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 ${
+                  photosOnly
+                    ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                    : "border-border bg-background text-muted hover:text-foreground"
+                }`}
+              >
+                With photo
+              </Link>
+
+              <Link
+                href={buildHref({ revisits: !revisitsOnly })}
+                aria-current={revisitsOnly ? "true" : undefined}
+                className={`inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 ${
+                  revisitsOnly
+                    ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                    : "border-border bg-background text-muted hover:text-foreground"
+                }`}
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Revisits only
+              </Link>
             </div>
 
             <nav
               aria-label="Filter community by city"
-              className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0"
+              className="flex items-center gap-1.5 overflow-x-auto border-t border-border pt-3 pb-1 sm:pb-0"
             >
               {["All", ...MAJOR_CITIES].map((city) => {
                 const isActive =
@@ -157,12 +336,12 @@ async function CommunityContent({ searchParams }: CommunityPageProps) {
                 return (
                   <Link
                     key={city}
-                    href={buildHref(city, sortMode)}
+                    href={buildHref({ city })}
                     aria-current={isActive ? "true" : undefined}
                     className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 ${
                       isActive
                         ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
-                        : "border-border bg-surface text-muted hover:text-foreground"
+                        : "border-border bg-background text-muted hover:text-foreground"
                     }`}
                   >
                     {city}

@@ -11,6 +11,7 @@ import { DeleteListButton } from "@/components/delete-list-button";
 import { LikeButton } from "@/components/like-button";
 import { StarDisplay } from "@/components/star-display";
 import { getAuthSession } from "@/lib/auth";
+import { getEditorialImageForDish } from "@/lib/editorial-images";
 import { createClient } from "@/lib/supabase/server";
 import { formatInr, formatLoggedDate } from "@/lib/validators";
 
@@ -36,16 +37,66 @@ export async function generateMetadata({
 
   const { data: list } = await supabase
     .from("lists")
-    .select("title")
+    .select("id, title")
     .eq("user_id", profile.id)
     .eq("slug", normalizedSlug)
     .maybeSingle();
 
   if (!list) notFound();
 
+  const { data: itemRows } = await supabase
+    .from("list_items")
+    .select(
+      `
+      id,
+      entries (
+        food_entries ( dish_name, photo_url )
+      )
+    `
+    )
+    .eq("list_id", list.id)
+    .order("rank_order", { ascending: true });
+
+  const itemCount = (itemRows ?? []).length;
+  const firstRow = itemRows?.[0];
+  const firstEntry = firstRow
+    ? Array.isArray(firstRow.entries)
+      ? firstRow.entries[0]
+      : firstRow.entries
+    : null;
+  const firstFood = firstEntry
+    ? Array.isArray(firstEntry.food_entries)
+      ? firstEntry.food_entries[0]
+      : firstEntry.food_entries
+    : null;
+  const coverUrl =
+    firstFood?.photo_url ||
+    getEditorialImageForDish(firstFood?.dish_name || list.title).src;
+  const description = `Ranked food list by @${profile.username} · ${itemCount} ${
+    itemCount === 1 ? "dish" : "dishes"
+  } on Slateline.`;
+
   return {
     title: `${list.title} by @${profile.username}`,
-    description: `Ranked food list by @${profile.username} on Slateline.`,
+    description,
+    openGraph: {
+      title: `${list.title} — by @${profile.username}`,
+      description,
+      images: [
+        {
+          url: coverUrl,
+          width: 1200,
+          height: 900,
+          alt: list.title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${list.title} — by @${profile.username}`,
+      description,
+      images: [coverUrl],
+    },
   };
 }
 

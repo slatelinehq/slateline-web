@@ -5,10 +5,10 @@ import {
   ListOrdered,
   MapPin,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
   Users,
-  Utensils,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -17,13 +17,19 @@ import { Avatar } from "@/components/avatar";
 import { CuratorBadge } from "@/components/curator-badge";
 import { LikeButton } from "@/components/like-button";
 import { StarDisplay } from "@/components/star-display";
+import { VegIndicator } from "@/components/veg-indicator";
 import { WishlistButton } from "@/components/wishlist-button";
 import { getAuthSession } from "@/lib/auth";
-import { getCulinaryPosterClass } from "@/lib/culinary-tiles";
 import {
   COMMUNITY_SHOWDOWNS,
   CURATED_CITY_GUIDES,
 } from "@/lib/curated-guides";
+import {
+  assignUniqueImagesForDishes,
+  assignUniqueImagesForPlaces,
+  type EditorialImage,
+  getEditorialImageForDish,
+} from "@/lib/editorial-images";
 import { MAJOR_CITIES } from "@/lib/external-places";
 import {
   getCachedPublicLists,
@@ -56,100 +62,139 @@ function cityMatchesEntry(entry: PublicFoodEntry, activeCity: string) {
   );
 }
 
+function createHomeUsedSrcs(includeHeroCollage = false): Set<string> {
+  const used = new Set<string>();
+  for (const g of CURATED_CITY_GUIDES) used.add(g.imageSrc);
+  for (const s of COMMUNITY_SHOWDOWNS) used.add(s.imageSrc);
+  if (includeHeroCollage) {
+    used.add("/images/food/tandoori-platter.webp");
+    used.add("/images/food/masala-dosa.webp");
+    used.add("/images/food/bbq-grill-platter.webp");
+  }
+  return used;
+}
+
 function PosterDishCard({
   entry,
   isMutualFriend = false,
+  assignedImage,
 }: {
   entry: PublicFoodEntry;
   isMutualFriend?: boolean;
+  assignedImage?: EditorialImage;
 }) {
   const dishName = entry.food?.dish_name ?? "Dish";
   const place = entry.food?.place;
   const href = place ? `/spot/${place.id}` : "/";
-  const hasPhoto = Boolean(entry.food?.photo_url);
-  const posterTint = hasPhoto
-    ? "bg-surface-muted"
-    : getCulinaryPosterClass(`${dishName} ${place?.name ?? ""}`);
+  const logHref = place
+    ? `/log?spot=${place.id}&dish=${encodeURIComponent(dishName)}${
+        entry.food?.price_inr !== null && entry.food?.price_inr !== undefined
+          ? `&price=${entry.food.price_inr}`
+          : ""
+      }${entry.is_revisit ? "&revisit=1" : ""}`
+    : null;
+  const fallback =
+    assignedImage ?? getEditorialImageForDish(dishName, entry.food?.tags);
+  const imgSrc =
+    entry.food?.photo_url && entry.food.photo_url.startsWith("https://")
+      ? entry.food.photo_url
+      : fallback.src;
+  const imgAlt =
+    entry.food?.photo_url && entry.food.photo_url.startsWith("https://")
+      ? dishName
+      : fallback.alt;
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-border-strong">
-      <Link href={href} className="group block">
-        <div
-          className={`relative aspect-[4/5] w-full overflow-hidden border-b border-border ${posterTint}`}
-        >
-          {hasPhoto ? (
-            <Image
-              src={entry.food!.photo_url!}
-              alt={dishName}
-              fill
-              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
-              className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-            />
-          ) : (
-            <div className="flex h-full flex-col justify-between p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <Utensils className="h-4 w-4 opacity-70" aria-hidden="true" />
-                {entry.food?.price_inr !== null &&
-                  entry.food?.price_inr !== undefined && (
-                    <span className="font-mono text-[10px] font-semibold opacity-80">
-                      {formatInr(entry.food.price_inr)}
-                    </span>
-                  )}
-              </div>
-              <div className="space-y-1">
-                <p className="line-clamp-3 font-display text-[15px] font-semibold leading-snug">
-                  {dishName}
-                </p>
-                {place && (
-                  <p className="line-clamp-1 text-[11px] font-medium opacity-75">
-                    {place.name}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </Link>
-
-      <div className="flex flex-1 flex-col gap-1.5 p-2.5">
-        <Link href={href} className="min-w-0">
-          <h3 className="truncate text-xs font-semibold text-foreground hover:text-accent">
-            {dishName}
-          </h3>
-          {place && (
-            <p className="truncate text-[11px] text-muted">{place.name}</p>
-          )}
-        </Link>
-
-        {entry.rating !== null && (
-          <StarDisplay
-            rating={Number(entry.rating)}
-            size="sm"
-            idPrefix={`poster-${entry.id}`}
+    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-all hover:border-accent/50 hover:shadow-sm">
+      <div className="relative aspect-[4/5] w-full overflow-hidden">
+        <Link href={href} className="relative block h-full w-full">
+          <Image
+            src={imgSrc}
+            alt={imgAlt}
+            fill
+            quality={82}
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
-        )}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"
+          />
 
-        {entry.profile && (
-          <div className="mt-auto flex items-center justify-between gap-1 pt-1">
-            <Link
-              href={`/u/${entry.profile.username}`}
-              className="inline-flex min-w-0 items-center gap-1.5 text-[11px] text-muted hover:text-foreground"
-            >
-              <Avatar
-                src={entry.profile.avatar_url}
-                name={entry.profile.display_name || entry.profile.username}
-                size="xs"
-              />
-              <span className="truncate">@{entry.profile.username}</span>
-            </Link>
+          <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1">
             {isMutualFriend && (
-              <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accent-soft-fg">
+              <span className="rounded-full bg-accent px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accent-fg">
                 Friend
               </span>
             )}
+            {entry.is_revisit && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#FFFDF9]">
+                <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                Revisit
+              </span>
+            )}
           </div>
+
+          <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-3 text-[#FFFDF9]">
+            <h3 className="line-clamp-2 font-display text-sm font-semibold leading-tight tracking-tight drop-shadow-xs">
+              {dishName}
+            </h3>
+            {place && (
+              <p className="truncate text-[11px] font-medium text-white/80">
+                {place.name}
+              </p>
+            )}
+            <div className="flex items-center justify-between gap-1.5 pt-0.5">
+              {entry.rating !== null ? (
+                <StarDisplay
+                  rating={Number(entry.rating)}
+                  size="sm"
+                  idPrefix={`poster-${entry.id}`}
+                />
+              ) : (
+                <span />
+              )}
+              {entry.food?.price_inr !== null &&
+                entry.food?.price_inr !== undefined && (
+                  <span className="font-mono text-[10px] font-semibold text-white/90">
+                    {formatInr(entry.food.price_inr)}
+                  </span>
+                )}
+            </div>
+          </div>
+        </Link>
+
+        {logHref && (
+          <Link
+            href={logHref}
+            aria-label={`Log or revisit ${dishName}`}
+            className="pointer-events-none absolute top-2.5 right-2.5 z-10 hidden items-center gap-1 rounded-full border border-white/25 bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-[#FFFDF9] opacity-0 transition-opacity hover:border-accent hover:bg-accent group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 sm:inline-flex"
+          >
+            {entry.is_revisit ? (
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <Plus className="h-3 w-3" aria-hidden="true" />
+            )}
+            {entry.is_revisit ? "Revisit" : "Log"}
+          </Link>
         )}
       </div>
+
+      {entry.profile && (
+        <div className="flex items-center justify-between gap-1.5 border-t border-border bg-surface px-2.5 py-2">
+          <Link
+            href={`/u/${entry.profile.username}`}
+            className="inline-flex min-w-0 items-center gap-1.5 text-[11px] text-muted transition-colors hover:text-foreground"
+          >
+            <Avatar
+              src={entry.profile.avatar_url}
+              name={entry.profile.display_name || entry.profile.username}
+              size="xs"
+            />
+            <span className="truncate">@{entry.profile.username}</span>
+          </Link>
+        </div>
+      )}
     </article>
   );
 }
@@ -210,38 +255,93 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
       })
       .slice(0, 6);
 
+    const usedSrcs = createHomeUsedSrcs(true);
+    const popularLogImages = assignUniqueImagesForDishes(
+      popularLogs.map((entry) => ({
+        id: entry.id,
+        dishName: entry.food?.dish_name ?? "Dish",
+        photoUrl: entry.food?.photo_url,
+        tags: entry.food?.tags,
+      })),
+      usedSrcs
+    );
+    const popularSpotImages = assignUniqueImagesForPlaces(
+      popularSpots,
+      undefined,
+      usedSrcs
+    );
+
     return (
       <div className="space-y-12">
-        <section className="space-y-6 rounded-2xl border border-border bg-surface px-6 py-10 text-center sm:px-10 sm:py-14">
-          <div className="space-y-3">
-            <h1 className="mx-auto max-w-2xl font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl lg:text-[2.6rem]">
-              Track dishes you&apos;ve eaten. Save local spots you love.
-            </h1>
-            <p className="mx-auto max-w-xl text-sm leading-relaxed text-muted sm:text-base">
-              Discover what&apos;s worth ordering across 82 iconic restaurants
-              and 1,000+ menu items in India.
-            </p>
-          </div>
+        <section className="overflow-hidden rounded-2xl border border-border bg-surface p-6 sm:p-8 lg:p-10">
+          <div className="grid items-center gap-8 lg:grid-cols-[1.15fr_1fr]">
+            <div className="space-y-5 text-center lg:text-left">
+              <div className="space-y-3">
+                <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl lg:text-[2.75rem] lg:leading-[1.08]">
+                  Track dishes you&apos;ve eaten. Save local spots you love.
+                </h1>
+                <p className="mx-auto max-w-xl text-sm leading-relaxed text-muted sm:text-base lg:mx-0">
+                  Discover what&apos;s worth ordering across 82 iconic
+                  restaurants and 1,000+ menu items in India.
+                </p>
+              </div>
 
-          <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link
-              href="/login?mode=signup"
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover sm:w-auto"
-            >
-              Create account
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-border bg-background px-6 text-sm font-medium text-foreground transition-colors hover:border-border-strong sm:w-auto"
-            >
-              Sign in
-            </Link>
+              <div className="flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
+                <Link
+                  href="/login?mode=signup"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover sm:w-auto"
+                >
+                  Create account
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-border bg-background px-6 text-sm font-medium text-foreground transition-colors hover:border-border-strong sm:w-auto"
+                >
+                  Sign in
+                </Link>
+              </div>
+            </div>
+
+            {/* Asymmetric 3-photo editorial dish collage */}
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:grid-cols-2 lg:grid-rows-2">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-surface-muted lg:row-span-2 lg:aspect-auto lg:min-h-[260px]">
+                <Image
+                  src="/images/food/tandoori-platter.webp"
+                  alt="Smoky charred barbecue chicken platter straight off the grill"
+                  fill
+                  priority
+                  quality={82}
+                  sizes="(max-width: 1024px) 33vw, 240px"
+                  className="object-cover"
+                />
+              </div>
+              <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-surface-muted lg:aspect-[16/10]">
+                <Image
+                  src="/images/food/masala-dosa.webp"
+                  alt="Crispy golden masala dosa with chutney and sambar"
+                  fill
+                  quality={82}
+                  sizes="(max-width: 1024px) 33vw, 220px"
+                  className="object-cover"
+                />
+              </div>
+              <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-surface-muted lg:aspect-[16/10]">
+                <Image
+                  src="/images/food/bbq-grill-platter.webp"
+                  alt="Sizzling charcoal grilled chicken platter"
+                  fill
+                  quality={82}
+                  sizes="(max-width: 1024px) 33vw, 220px"
+                  className="object-cover"
+                />
+              </div>
+            </div>
           </div>
 
           <nav
             aria-label="Filter home by city"
-            className="flex items-center justify-start gap-1.5 overflow-x-auto pt-2 sm:justify-center"
+            className="mt-6 flex items-center justify-start gap-1.5 overflow-x-auto border-t border-border pt-5 sm:justify-center lg:justify-start"
           >
             {cityPills.map((city) => {
               const isActive = activeCity.toLowerCase() === city.toLowerCase();
@@ -281,7 +381,11 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
           {popularLogs.length > 0 ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {popularLogs.map((entry) => (
-                <PosterDishCard key={entry.id} entry={entry} />
+                <PosterDishCard
+                  key={entry.id}
+                  entry={entry}
+                  assignedImage={popularLogImages.get(entry.id)}
+                />
               ))}
             </div>
           ) : (
@@ -331,35 +435,69 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
             </Link>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {popularSpots.map((spot) => (
-              <Link
-                key={`pub-spot-${spot.id}`}
-                href={`/spot/${spot.id}`}
-                className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong"
-              >
-                <div className="min-w-0 space-y-1">
-                  <h3 className="truncate text-sm font-semibold text-foreground">
-                    {spot.name}
-                  </h3>
-                  <p className="flex items-center gap-1 truncate text-xs text-muted">
-                    <MapPin
-                      className="h-3.5 w-3.5 shrink-0 text-accent"
-                      aria-hidden="true"
-                    />
-                    {[spot.area, spot.city].filter(Boolean).join(", ")}
-                  </p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {popularSpots.map((spot) => {
+              const spotPhoto = popularSpotImages.get(spot.id) ?? {
+                src: "/images/food/butter-naan-dal.webp",
+                alt: spot.name,
+              };
+              return (
+                <div
+                  key={`pub-spot-${spot.id}`}
+                  className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-all hover:border-accent/50 hover:shadow-sm"
+                >
+                  <Link
+                    href={`/spot/${spot.id}`}
+                    className="flex flex-1 flex-col"
+                  >
+                    <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-border bg-surface-muted">
+                      <Image
+                        src={spotPhoto.src}
+                        alt={spotPhoto.alt}
+                        fill
+                        quality={82}
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                      <span className="absolute top-2.5 left-2.5 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-white">
+                        {spot.city}
+                      </span>
+                    </div>
+                    <div className="flex flex-1 flex-col justify-between gap-2 p-4">
+                      <div className="min-w-0 space-y-1">
+                        <h3 className="truncate font-display text-base font-semibold text-foreground group-hover:text-accent">
+                          {spot.name}
+                        </h3>
+                        <p className="flex items-center gap-1 truncate text-xs text-muted">
+                          <MapPin
+                            className="h-3.5 w-3.5 shrink-0 text-accent"
+                            aria-hidden="true"
+                          />
+                          {[spot.area, spot.city].filter(Boolean).join(", ")}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                        <span className="truncate text-muted">
+                          {spot.cuisine || "Food spot"}
+                        </span>
+                        <span className="shrink-0 font-medium text-accent">
+                          Menu &amp; logs →
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+
+                  <Link
+                    href={`/log?spot=${spot.id}`}
+                    aria-label={`Log a dish at ${spot.name}`}
+                    className="pointer-events-none absolute top-2.5 right-2.5 z-10 hidden items-center gap-1 rounded-full border border-white/25 bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-[#FFFDF9] opacity-0 transition-opacity hover:border-accent hover:bg-accent group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 sm:inline-flex"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    Log dish
+                  </Link>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-1 text-xs">
-                  <span className="truncate text-muted">
-                    {spot.cuisine || "Food spot"}
-                  </span>
-                  <span className="shrink-0 font-medium text-accent">
-                    Menu &amp; logs →
-                  </span>
-                </div>
-              </Link>
-            ))}
+              );
+            })}
           </div>
         </section>
       </div>
@@ -447,6 +585,18 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
       return avgB - avgA;
     })
     .slice(0, 6);
+
+  const friendCardEntries = friendEntries.slice(0, 6);
+  const friendUsedSrcs = createHomeUsedSrcs(false);
+  const friendImageMap = assignUniqueImagesForDishes(
+    friendCardEntries.map((entry) => ({
+      id: entry.id,
+      dishName: entry.food?.dish_name ?? "Dish",
+      photoUrl: entry.food?.photo_url,
+      tags: entry.food?.tags,
+    })),
+    friendUsedSrcs
+  );
 
   const wishlistPreview = (wishlistRows ?? []).map((row) => {
     const place = Array.isArray(row.places) ? row.places[0] : row.places;
@@ -561,13 +711,14 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
           </div>
         </div>
 
-        {friendEntries.length > 0 ? (
+        {friendCardEntries.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {friendEntries.slice(0, 6).map((entry) => (
+            {friendCardEntries.map((entry) => (
               <PosterDishCard
                 key={entry.id}
                 entry={entry}
                 isMutualFriend={mutualFriendSet.has(entry.user_id)}
+                assignedImage={friendImageMap.get(entry.id)}
               />
             ))}
           </div>
@@ -624,30 +775,42 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {popularFriendSpots.map((spot) => (
-              <Link
+              <div
                 key={`fr-spot-${spot.id}`}
-                href={`/spot/${spot.id}`}
-                className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong"
+                className="group relative flex flex-col justify-between gap-2 rounded-xl border border-border bg-surface p-4 transition-all hover:border-accent/50 hover:shadow-sm"
               >
-                <div className="min-w-0 space-y-1">
-                  <h3 className="truncate text-sm font-semibold text-foreground">
-                    {spot.name}
-                  </h3>
-                  <p className="flex items-center gap-1 truncate text-xs text-muted">
-                    <MapPin
-                      className="h-3.5 w-3.5 shrink-0 text-accent"
-                      aria-hidden="true"
-                    />
-                    {[spot.area, spot.city].filter(Boolean).join(", ")}
+                <Link
+                  href={`/spot/${spot.id}`}
+                  className="flex flex-col justify-between gap-2"
+                >
+                  <div className="min-w-0 space-y-1 pr-16">
+                    <h3 className="truncate text-sm font-semibold text-foreground group-hover:text-accent">
+                      {spot.name}
+                    </h3>
+                    <p className="flex items-center gap-1 truncate text-xs text-muted">
+                      <MapPin
+                        className="h-3.5 w-3.5 shrink-0 text-accent"
+                        aria-hidden="true"
+                      />
+                      {[spot.area, spot.city].filter(Boolean).join(", ")}
+                    </p>
+                  </div>
+                  <p className="text-xs text-muted">
+                    {spot.count} {spot.count === 1 ? "friend log" : "friend logs"}
+                    {spot.ratingCount > 0
+                      ? ` · ${(spot.ratingSum / spot.ratingCount).toFixed(1)} ★`
+                      : ""}
                   </p>
-                </div>
-                <p className="text-xs text-muted">
-                  {spot.count} {spot.count === 1 ? "friend log" : "friend logs"}
-                  {spot.ratingCount > 0
-                    ? ` · ${(spot.ratingSum / spot.ratingCount).toFixed(1)} ★`
-                    : ""}
-                </p>
-              </Link>
+                </Link>
+                <Link
+                  href={`/log?spot=${spot.id}`}
+                  aria-label={`Log a dish at ${spot.name}`}
+                  className="pointer-events-none absolute top-3 right-3 z-10 hidden items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-[10px] font-semibold text-foreground opacity-0 transition-opacity hover:border-accent hover:text-accent group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 sm:inline-flex"
+                >
+                  <Plus className="h-3 w-3" aria-hidden="true" />
+                  Log
+                </Link>
+              </div>
             ))}
           </div>
         </section>
@@ -716,6 +879,275 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * Independent stream: Personalized Veg / Non-Veg picks for signed-in users
+ */
+async function HomePickedForYouSection() {
+  const { userId, profile } = await getAuthSession();
+  if (!userId) return null;
+
+  const diet =
+    profile?.diet_preference === "veg" || profile?.diet_preference === "non_veg"
+      ? profile.diet_preference
+      : "all";
+  const userCity = profile?.city?.trim() || "Hyderabad";
+  const supabase = await createClient();
+
+  type PickRow = {
+    id: string;
+    name: string;
+    price_inr: number | null;
+    is_veg: boolean | null;
+    is_signature: boolean;
+    category: string;
+    places: {
+      id: string;
+      name: string;
+      area: string | null;
+      city: string;
+      cuisine: string | null;
+    } | null;
+  };
+
+  const baseSelect = `
+    id,
+    name,
+    price_inr,
+    is_veg,
+    is_signature,
+    category,
+    places!inner ( id, name, area, city, cuisine )
+  `;
+
+  let localQuery = supabase
+    .from("menu_items")
+    .select(baseSelect)
+    .ilike("places.city", userCity)
+    .order("is_signature", { ascending: false })
+    .order("name", { ascending: true })
+    .limit(18);
+  if (diet === "veg") localQuery = localQuery.eq("is_veg", true);
+  else if (diet === "non_veg") localQuery = localQuery.eq("is_veg", false);
+
+  const [localRes, wishlistRes] = await Promise.all([
+    localQuery,
+    supabase
+      .from("wishlist_items")
+      .select("id, place_id, dish_name")
+      .eq("user_id", userId)
+      .limit(100),
+  ]);
+
+  const mapRow = (row: Record<string, unknown>): PickRow => {
+    const placeRaw = row.places;
+    const place = Array.isArray(placeRaw) ? placeRaw[0] : placeRaw;
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      price_inr: typeof row.price_inr === "number" ? row.price_inr : null,
+      is_veg: typeof row.is_veg === "boolean" ? row.is_veg : null,
+      is_signature: Boolean(row.is_signature),
+      category: String(row.category ?? "Popular"),
+      places: place
+        ? {
+            id: String((place as Record<string, unknown>).id),
+            name: String((place as Record<string, unknown>).name),
+            area: ((place as Record<string, unknown>).area as string | null) ?? null,
+            city: String((place as Record<string, unknown>).city),
+            cuisine:
+              ((place as Record<string, unknown>).cuisine as string | null) ??
+              null,
+          }
+        : null,
+    };
+  };
+
+  const candidates: PickRow[] = (localRes.data ?? []).map((r) =>
+    mapRow(r as unknown as Record<string, unknown>)
+  );
+
+  // Backfill from top pan-India signature items if fewer than 6 local matches
+  if (candidates.length < 6) {
+    let fallbackQuery = supabase
+      .from("menu_items")
+      .select(baseSelect)
+      .eq("is_signature", true)
+      .limit(24);
+    if (diet === "veg") fallbackQuery = fallbackQuery.eq("is_veg", true);
+    else if (diet === "non_veg")
+      fallbackQuery = fallbackQuery.eq("is_veg", false);
+
+    const { data: fallbackRows } = await fallbackQuery;
+    const seen = new Set(candidates.map((c) => c.id));
+    for (const raw of fallbackRows ?? []) {
+      const mapped = mapRow(raw as unknown as Record<string, unknown>);
+      if (!seen.has(mapped.id)) {
+        candidates.push(mapped);
+        seen.add(mapped.id);
+      }
+      if (candidates.length >= 12) break;
+    }
+  }
+
+  // Strictly enforce Veg safety filter before rendering
+  const safePicks =
+    diet === "veg"
+      ? candidates.filter((item) => item.is_veg === true).slice(0, 6)
+      : candidates.slice(0, 6);
+
+  if (safePicks.length === 0) return null;
+
+  // Reserve static home images + extra pool slots so picks stay visually unique
+  const usedSrcs = createHomeUsedSrcs(false);
+  const pickImages = assignUniqueImagesForDishes(
+    safePicks.map((item) => ({
+      id: item.id,
+      dishName: item.name,
+      cuisine: item.places?.cuisine ?? item.category,
+    })),
+    usedSrcs
+  );
+
+  const wishMap = new Map<string, string>();
+  for (const row of wishlistRes.data ?? []) {
+    const key = `${row.place_id}::${(row.dish_name ?? "").trim().toLowerCase()}`;
+    wishMap.set(key, row.id);
+  }
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
+            Picked for you
+          </h2>
+          {diet === "veg" ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-herb/40 bg-herb-soft px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-herb-soft-fg">
+              <VegIndicator isVeg />
+              Vegetarian picks
+            </span>
+          ) : diet === "non_veg" ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent-soft px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-soft-fg">
+              <VegIndicator isVeg={false} />
+              Non-Veg highlights
+            </span>
+          ) : null}
+        </div>
+
+        <Link
+          href="/settings"
+          className="text-xs font-medium text-muted hover:text-foreground"
+        >
+          {diet === "all"
+            ? "Choose Veg or Non-Veg →"
+            : `Based on ${userCity} · Update`}
+        </Link>
+      </div>
+
+      {diet === "all" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-xs text-muted">
+          <span>
+            Set your preference to <strong className="text-foreground">Vegetarian</strong> or{" "}
+            <strong className="text-foreground">Non-Vegetarian</strong> to
+            tailor dishes across Slateline.
+          </span>
+          <Link
+            href="/settings"
+            className="inline-flex min-h-11 items-center rounded-full border border-accent/40 bg-accent-soft px-3.5 font-semibold text-accent-soft-fg sm:min-h-8"
+          >
+            Set food preference
+          </Link>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {safePicks.map((item) => {
+          const place = item.places;
+          const img = pickImages.get(item.id) ?? {
+            src: "/images/food/paneer-tikka.webp",
+            alt: item.name,
+          };
+          const wishKey = place
+            ? `${place.id}::${item.name.trim().toLowerCase()}`
+            : "";
+          const logHref = place
+            ? `/log?spot=${place.id}&dish=${encodeURIComponent(item.name)}${
+                item.price_inr !== null ? `&price=${item.price_inr}` : ""
+              }`
+            : "/log";
+
+          return (
+            <article
+              key={`pick-${item.id}`}
+              className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-all hover:border-accent/50 hover:shadow-sm"
+            >
+              <Link
+                href={place ? `/spot/${place.id}` : "/explore"}
+                className="relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-surface-muted"
+              >
+                <Image
+                  src={img.src}
+                  alt={img.alt}
+                  fill
+                  quality={82}
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+                <span className="absolute top-2 left-2 rounded-md bg-surface/95 p-1 shadow-xs">
+                  <VegIndicator isVeg={item.is_veg} />
+                </span>
+              </Link>
+
+              <div className="flex flex-1 flex-col justify-between gap-2 p-2.5">
+                <div className="min-w-0 space-y-0.5">
+                  <h3 className="line-clamp-2 font-display text-xs font-semibold leading-snug text-foreground">
+                    {item.name}
+                  </h3>
+                  {place && (
+                    <Link
+                      href={`/spot/${place.id}`}
+                      className="block truncate text-[11px] text-muted hover:text-accent"
+                    >
+                      {place.name}
+                    </Link>
+                  )}
+                  <p className="text-[11px] font-medium text-foreground/85">
+                    {item.price_inr !== null ? formatInr(item.price_inr) : place?.city}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-1 border-t border-border pt-2">
+                  {place ? (
+                    <WishlistButton
+                      placeId={place.id}
+                      dishName={item.name}
+                      menuItemId={item.id}
+                      priceInr={item.price_inr}
+                      initialWishlistId={wishMap.get(wishKey) ?? null}
+                      currentUserId={userId}
+                      redirectPath="/"
+                      variant="compact"
+                    />
+                  ) : (
+                    <span />
+                  )}
+                  <Link
+                    href={logHref}
+                    className="inline-flex min-h-8 items-center gap-0.5 rounded-full border border-border bg-background px-2.5 text-[10px] font-semibold text-foreground hover:border-accent hover:text-accent"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    Log
+                  </Link>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -1043,23 +1475,39 @@ async function HomePopularListsSection() {
           <Link
             key={guide.id}
             href={guide.href}
-            className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong"
+            className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-border-strong"
           >
-            <div className="space-y-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-accent-soft-fg">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                Curated · {guide.cityLabel}
-              </span>
-              <h3 className="text-sm font-semibold text-foreground">
-                {guide.title}
-              </h3>
-              <p className="text-xs leading-relaxed text-muted">
+            <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-border bg-surface-muted">
+              <Image
+                src={guide.imageSrc}
+                alt={guide.imageAlt}
+                fill
+                quality={82}
+                sizes="(max-width: 640px) 100vw, 33vw"
+                className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"
+              />
+              <div className="absolute inset-x-0 bottom-0 p-3.5 text-[#FFFDF9]">
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#F6C978]">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  Curated · {guide.cityLabel}
+                </span>
+                <h3 className="mt-0.5 line-clamp-2 font-display text-sm font-semibold leading-snug">
+                  {guide.title}
+                </h3>
+              </div>
+            </div>
+            <div className="space-y-1 p-3.5">
+              <p className="line-clamp-2 text-xs leading-relaxed text-muted">
                 {guide.subtitle}
               </p>
+              <p className="truncate text-[11px] font-medium text-foreground/80">
+                {guide.spotsHint.join(" · ")}
+              </p>
             </div>
-            <p className="truncate text-[11px] text-muted">
-              {guide.spotsHint.join(" · ")}
-            </p>
           </Link>
         ))}
       </div>
@@ -1091,23 +1539,37 @@ function HomeShowdownsSection() {
           <Link
             key={item.id}
             href={item.href}
-            className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-5 transition-colors hover:border-border-strong"
+            className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-border-strong"
           >
-            <div className="space-y-1.5">
-              <span className="inline-block rounded-full border border-border bg-surface-muted px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-border bg-surface-muted">
+              <Image
+                src={item.imageSrc}
+                alt={item.imageAlt}
+                fill
+                quality={82}
+                sizes="(max-width: 640px) 100vw, 33vw"
+                className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"
+              />
+              <span className="absolute top-2.5 left-2.5 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
                 {item.tag}
               </span>
-              <h3 className="text-base font-semibold tracking-tight text-foreground">
+              <h3 className="absolute inset-x-0 bottom-0 p-3.5 font-display text-base font-semibold leading-snug text-[#FFFDF9]">
                 {item.title}
               </h3>
+            </div>
+            <div className="flex flex-1 flex-col justify-between gap-3 p-4">
               <p className="text-xs leading-relaxed text-muted">
                 {item.description}
               </p>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
+                {item.ctaLabel}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
             </div>
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
-              {item.ctaLabel}
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
           </Link>
         ))}
       </div>
@@ -1180,6 +1642,10 @@ export default function HomePage({ searchParams }: HomePageProps) {
     <div className="space-y-12">
       <Suspense fallback={<PrimarySkeleton />}>
         <HomePrimarySection searchParams={searchParams} />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <HomePickedForYouSection />
       </Suspense>
 
       <Suspense fallback={<ReviewsSkeleton />}>

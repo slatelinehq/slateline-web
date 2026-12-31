@@ -78,7 +78,9 @@ export function NavbarUserMenu({
           name={displayName || username}
           size="xs"
         />
-        <span className="max-w-24 truncate">@{username}</span>
+        <span className="max-w-[100px] truncate lg:max-w-[132px]">
+          @{username}
+        </span>
         <ChevronDown
           className="h-3.5 w-3.5 shrink-0 text-muted"
           aria-hidden="true"

@@ -24,6 +24,7 @@ type LogPageProps = {
     wishlistId?: string | string[];
     when?: string | string[];
     edit?: string | string[];
+    revisit?: string | string[];
   }>;
 };
 
@@ -49,12 +50,17 @@ async function LogContent({ searchParams }: LogPageProps) {
   const rawEdit = Array.isArray(resolvedParams.edit)
     ? resolvedParams.edit[0]
     : resolvedParams.edit;
+  const rawRevisit = Array.isArray(resolvedParams.revisit)
+    ? resolvedParams.revisit[0]
+    : resolvedParams.revisit;
 
   if (!userId) {
     const qs = new URLSearchParams();
     if (rawWhen) qs.set("when", rawWhen);
     if (rawEdit) qs.set("edit", rawEdit);
     if (rawSpot) qs.set("spot", rawSpot);
+    if (rawDish) qs.set("dish", rawDish);
+    if (rawRevisit) qs.set("revisit", rawRevisit);
     const nextPath = qs.toString() ? `/log?${qs.toString()}` : "/log";
     redirect(`/login?next=${encodeURIComponent(nextPath)}`);
   }
@@ -78,13 +84,14 @@ async function LogContent({ searchParams }: LogPageProps) {
         rating,
         review,
         logged_date,
+        is_revisit,
         food_entries (
           dish_name,
           price_inr,
           photo_url,
           tags,
           place_id,
-          places ( id, name, area, city )
+          places ( id, name, area, city, cuisine )
         )
       `
       )
@@ -115,6 +122,7 @@ async function LogContent({ searchParams }: LogPageProps) {
       rating: existing.rating !== null ? Number(existing.rating) : 4.0,
       review: existing.review ?? "",
       logged_date: existing.logged_date,
+      is_revisit: Boolean(existing.is_revisit),
       dish_name: food.dish_name,
       price_inr: food.price_inr,
       photo_url: food.photo_url,
@@ -125,6 +133,7 @@ async function LogContent({ searchParams }: LogPageProps) {
             name: place.name,
             area: place.area,
             city: place.city,
+            cuisine: place.cuisine ?? null,
           }
         : null,
     };
@@ -134,7 +143,7 @@ async function LogContent({ searchParams }: LogPageProps) {
   if (!editEntry && isValidUuid(rawSpot)) {
     const { data } = await supabase
       .from("places")
-      .select("id, name, area, city")
+      .select("id, name, area, city, cuisine")
       .eq("id", rawSpot!.trim())
       .maybeSingle();
 
@@ -158,6 +167,7 @@ async function LogContent({ searchParams }: LogPageProps) {
     !editEntry && isValidUuid(rawWishlistId) ? rawWishlistId!.trim() : null;
 
   const initialWhenPast = rawWhen?.trim().toLowerCase() === "past";
+  const initialRevisit = rawRevisit?.trim() === "1";
 
   return (
     <LogDishForm
@@ -169,6 +179,7 @@ async function LogContent({ searchParams }: LogPageProps) {
       initialPrice={initialPrice}
       initialWishlistId={initialWishlistId}
       initialWhenPast={initialWhenPast}
+      initialRevisit={initialRevisit}
       editEntry={editEntry}
     />
   );

@@ -14,6 +14,10 @@ import {
 import { StarDisplay } from "@/components/star-display";
 import { WishlistButton } from "@/components/wishlist-button";
 import { getAuthSession } from "@/lib/auth";
+import {
+  getEditorialImageForDish,
+  getEditorialImageForPlace,
+} from "@/lib/editorial-images";
 import { createClient } from "@/lib/supabase/server";
 import { formatPriceRange, isValidUuid } from "@/lib/validators";
 
@@ -33,15 +37,59 @@ export async function generateMetadata({
   const supabase = await createClient();
   const { data: place } = await supabase
     .from("places")
-    .select("name, city")
+    .select("name, area, city, cuisine")
     .eq("id", id.trim())
     .maybeSingle();
 
   if (!place) notFound();
 
+  const [{ count: menuCount }, { data: samplePhoto }] = await Promise.all([
+    supabase
+      .from("menu_items")
+      .select("id", { count: "exact", head: true })
+      .eq("place_id", id.trim()),
+    supabase
+      .from("food_entries")
+      .select("photo_url")
+      .eq("place_id", id.trim())
+      .not("photo_url", "is", null)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  const location = [place.area, place.city].filter(Boolean).join(", ");
+  const cover =
+    samplePhoto?.photo_url ||
+    getEditorialImageForPlace(place.name, place.cuisine, place.city).src;
+  const desc = [
+    location,
+    place.cuisine,
+    menuCount ? `${menuCount} dishes on menu` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return {
     title: `${place.name} — ${place.city}`,
-    description: `Full menu, dish ratings, and logs for ${place.name} in ${place.city} on Slateline.`,
+    description: `${desc}. Full menu, dish ratings, and logs on Slateline.`,
+    openGraph: {
+      title: `${place.name} (${place.city}) | Slateline`,
+      description: `${desc}. See what's worth ordering on Slateline.`,
+      images: [
+        {
+          url: cover,
+          width: 1200,
+          height: 900,
+          alt: `${place.name} in ${place.city}`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${place.name} — ${place.city}`,
+      description: `${desc}.`,
+      images: [cover],
+    },
   };
 }
 
@@ -67,7 +115,7 @@ async function SpotContent({ params, searchParams }: SpotPageProps) {
       : resolvedSearch.logged) === "1";
 
   const supabase = await createClient();
-  const [{ data: place }, { userId }] = await Promise.all([
+  const [{ data: place }, { userId, profile: viewerProfile }] = await Promise.all([
     supabase
       .from("places")
       .select("id, name, area, city, lat, lng, cuisine")
@@ -97,6 +145,7 @@ async function SpotContent({ params, searchParams }: SpotPageProps) {
             review,
             logged_date,
             created_at,
+            is_revisit,
             profiles!entries_user_id_fkey (
               username,
               display_name,
@@ -150,6 +199,7 @@ async function SpotContent({ params, searchParams }: SpotPageProps) {
       review: entry.review,
       logged_date: entry.logged_date,
       created_at: entry.created_at,
+      is_revisit: Boolean(entry.is_revisit),
       profile: profile
         ? {
             username: profile.username,
@@ -276,6 +326,19 @@ async function SpotContent({ params, searchParams }: SpotPageProps) {
     Number.isFinite(place.lat) &&
     Number.isFinite(place.lng);
 
+  // Pick highest-rated real logged dish photo for the cover banner, or editorial fallback
+  const bestLoggedPhoto = [...items]
+    .filter((i) => Boolean(i.food?.photo_url))
+    .sort((a, b) => Number(b.rating ?? 0) - Number(a.rating ?? 0))[0]
+    ?.food?.photo_url;
+  const fallbackCover = getEditorialImageForPlace(
+    place.name,
+    place.cuisine,
+    place.city
+  );
+  const coverSrc = bestLoggedPhoto || fallbackCover.src;
+  const coverAlt = bestLoggedPhoto ? place.name : fallbackCover.alt;
+
   return (
     <div className="space-y-8">
       {justLogged && (
@@ -288,44 +351,62 @@ async function SpotContent({ params, searchParams }: SpotPageProps) {
         </div>
       )}
 
-      {/* Spot header */}
-      <section className="space-y-5 rounded-2xl border border-border bg-surface p-6 sm:p-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 space-y-1.5">
-            <h1 className="break-words font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              {place.name}
-            </h1>
-            <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-              <MapPin
-                className="h-4 w-4 shrink-0 text-accent"
-                aria-hidden="true"
-              />
-              <span className="break-words">{locationText}</span>
-            </p>
-            {place.cuisine && (
-              <p className="text-xs font-medium text-muted">{place.cuisine}</p>
-            )}
-          </div>
+      {/* Editorial Spot Cover Hero */}
+      <section className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <div className="relative h-52 w-full overflow-hidden bg-surface-muted sm:h-64">
+          <Image
+            src={coverSrc}
+            alt={coverAlt}
+            fill
+            priority
+            quality={82}
+            sizes="(max-width: 1024px) 100vw, 1024px"
+            className="object-cover"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10"
+          />
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <WishlistButton
-              placeId={place.id}
-              initialWishlistId={spotWishlistId}
-              currentUserId={userId}
-              redirectPath={`/spot/${place.id}`}
-              variant="full"
-            />
-            <Link
-              href={`/log?spot=${place.id}`}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-accent px-5 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover sm:min-h-10"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Log a dish here
-            </Link>
+          <div className="absolute inset-x-0 bottom-0 flex flex-col gap-4 p-5 text-[#FFFDF9] sm:flex-row sm:items-end sm:justify-between sm:p-7">
+            <div className="min-w-0 space-y-1.5">
+              {place.cuisine && (
+                <span className="inline-block rounded-full bg-black/50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#F6C978]">
+                  {place.cuisine}
+                </span>
+              )}
+              <h1 className="break-words font-display text-2xl font-semibold tracking-tight sm:text-4xl">
+                {place.name}
+              </h1>
+              <p className="flex flex-wrap items-center gap-1.5 text-sm text-white/85">
+                <MapPin
+                  className="h-4 w-4 shrink-0 text-[#F6C978]"
+                  aria-hidden="true"
+                />
+                <span className="break-words">{locationText}</span>
+              </p>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <WishlistButton
+                placeId={place.id}
+                initialWishlistId={spotWishlistId}
+                currentUserId={userId}
+                redirectPath={`/spot/${place.id}`}
+                variant="full"
+              />
+              <Link
+                href={`/log?spot=${place.id}`}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-accent px-5 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover sm:min-h-10"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Log a dish here
+              </Link>
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 border-t border-border pt-4 sm:flex sm:flex-wrap sm:gap-3">
+        <div className="grid grid-cols-3 gap-2 p-4 sm:flex sm:flex-wrap sm:gap-3 sm:px-7 sm:py-4">
           <div className="rounded-xl border border-border bg-surface-muted px-3 py-2 sm:min-w-28 sm:px-4">
             <p className="text-lg font-semibold text-foreground">
               {overallAvg !== null ? `${overallAvg.toFixed(1)} ★` : "—"}
@@ -364,8 +445,11 @@ async function SpotContent({ params, searchParams }: SpotPageProps) {
 
         <SpotMenuBrowser
           placeId={place.id}
+          placeName={place.name}
+          cuisine={place.cuisine}
           items={menuDisplayItems}
           currentUserId={userId}
+          userDietPreference={viewerProfile?.diet_preference ?? "all"}
         />
       </section>
 
@@ -391,17 +475,23 @@ async function SpotContent({ params, searchParams }: SpotPageProps) {
                   {idx + 1}
                 </span>
 
-                {dish.latestPhotoUrl && (
-                  <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-muted sm:h-16 sm:w-16">
-                    <Image
-                      src={dish.latestPhotoUrl}
-                      alt={dish.displayName}
-                      fill
-                      sizes="64px"
-                      className="object-cover"
-                    />
-                  </div>
-                )}
+                <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-muted sm:h-14 sm:w-14">
+                  <Image
+                    src={
+                      dish.latestPhotoUrl ||
+                      getEditorialImageForDish(
+                        dish.displayName,
+                        dish.topTags,
+                        place.cuisine
+                      ).src
+                    }
+                    alt={dish.displayName}
+                    fill
+                    quality={82}
+                    sizes="56px"
+                    className="object-cover"
+                  />
+                </div>
 
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">

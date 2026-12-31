@@ -1,5 +1,6 @@
 import { ListOrdered, Plus, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
@@ -59,23 +60,39 @@ async function ListsContent() {
             <Link
               key={guide.id}
               href={guide.href}
-              className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-border-strong"
+              className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-border-strong"
             >
-              <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-accent-soft-fg">
-                  <Sparkles className="h-3 w-3" aria-hidden="true" />
-                  {guide.cityLabel}
-                </span>
-                <h3 className="text-base font-semibold tracking-tight text-foreground">
-                  {guide.title}
-                </h3>
+              <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-border bg-surface-muted">
+                <Image
+                  src={guide.imageSrc}
+                  alt={guide.imageAlt}
+                  fill
+                  quality={82}
+                  sizes="(max-width: 640px) 100vw, 33vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"
+                />
+                <div className="absolute inset-x-0 bottom-0 p-4 text-[#FFFDF9]">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#F6C978]">
+                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    {guide.cityLabel}
+                  </span>
+                  <h3 className="mt-0.5 font-display text-base font-semibold leading-snug">
+                    {guide.title}
+                  </h3>
+                </div>
+              </div>
+              <div className="space-y-1.5 p-4">
                 <p className="text-xs leading-relaxed text-muted">
                   {guide.subtitle}
                 </p>
+                <p className="truncate text-[11px] font-medium text-foreground/80">
+                  {guide.spotsHint.join(" · ")}
+                </p>
               </div>
-              <p className="truncate text-[11px] text-muted">
-                {guide.spotsHint.join(" · ")}
-              </p>
             </Link>
           ))}
         </div>

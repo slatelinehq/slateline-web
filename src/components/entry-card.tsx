@@ -1,4 +1,4 @@
-import { MapPin, Pencil } from "lucide-react";
+import { MapPin, Pencil, RotateCcw } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
@@ -17,6 +17,7 @@ export type FoodFeedItem = {
   review: string | null;
   logged_date: string;
   created_at: string;
+  is_revisit?: boolean;
   profile: {
     username: string;
     display_name: string | null;
@@ -74,15 +75,16 @@ export function EntryCard({
   const isOwner = Boolean(currentUserId && currentUserId === entry.user_id);
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface">
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-all duration-200 hover:border-accent/50 hover:shadow-xs">
       {entry.food?.photo_url && (
         <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-border bg-surface-muted">
           <Image
             src={entry.food.photo_url}
             alt={dishName}
             fill
-            sizes="(max-width: 640px) 100vw, 50vw"
-            className="object-cover"
+            quality={82}
+            sizes="(max-width: 640px) 100vw, 680px"
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         </div>
       )}
@@ -90,9 +92,20 @@ export function EntryCard({
       <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-1">
-            <h3 className="break-words font-display text-lg font-semibold leading-snug tracking-tight text-foreground">
-              {dishName}
-            </h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className="break-words font-display text-lg font-semibold leading-snug tracking-tight text-foreground">
+                {dishName}
+              </h3>
+              {entry.is_revisit && (
+                <span
+                  title="Revisit"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent-soft-fg"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                  Revisit
+                </span>
+              )}
+            </div>
             {showSpot && place && (
               <Link
                 href={`/spot/${place.id}`}
@@ -218,6 +231,18 @@ export function EntryCard({
             )}
             {isOwner && (
               <>
+                {place && (
+                  <Link
+                    href={`/log?spot=${place.id}&dish=${encodeURIComponent(
+                      dishName
+                    )}&price=${entry.food?.price_inr ?? ""}&revisit=1`}
+                    aria-label={`Log revisit of ${dishName}`}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-full border border-transparent px-2.5 text-xs font-medium text-muted transition-colors hover:border-accent/30 hover:bg-accent-soft hover:text-accent-soft-fg sm:min-h-7 sm:px-2"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Revisit</span>
+                  </Link>
+                )}
                 <Link
                   href={`/log?edit=${entry.id}`}
                   aria-label={`Edit ${dishName}`}

@@ -1,11 +1,10 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
 
 const OPTIONS = [
-  { value: "system", label: "Use system theme", icon: Monitor },
   { value: "light", label: "Switch to light theme", icon: Sun },
   { value: "dark", label: "Switch to dark theme", icon: Moon },
 ] as const;
@@ -13,7 +12,7 @@ const OPTIONS = [
 const emptySubscribe = () => () => {};
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -27,7 +26,7 @@ export function ThemeToggle() {
       className="inline-flex items-center rounded-full border border-border bg-surface-muted/80 p-0.5"
     >
       {OPTIONS.map(({ value, label, icon: Icon }) => {
-        const active = mounted ? theme === value : value === "system";
+        const active = mounted ? resolvedTheme === value : false;
         return (
           <button
             key={value}
@@ -35,7 +34,7 @@ export function ThemeToggle() {
             onClick={() => setTheme(value)}
             aria-label={label}
             aria-pressed={active}
-            title={value.charAt(0).toUpperCase() + value.slice(1)}
+            title={value === "light" ? "Light mode" : "Dark mode"}
             className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
               active
                 ? "bg-surface text-foreground shadow-xs ring-1 ring-border"

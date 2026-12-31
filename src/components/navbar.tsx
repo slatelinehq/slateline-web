@@ -84,13 +84,13 @@ export function Navbar() {
           {/* Center: Spacious primary links (no collision with + Log) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden min-w-0 items-center justify-center gap-0.5 lg:flex"
+            className="hidden min-w-0 items-center justify-center gap-0.5 lg:flex lg:gap-1"
           >
             {DESKTOP_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:bg-surface-muted/80 hover:text-foreground"
+                className="inline-flex h-9 shrink-0 items-center rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:bg-surface-muted/80 hover:text-foreground xl:px-3"
               >
                 {link.label}
               </Link>

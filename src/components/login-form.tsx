@@ -3,6 +3,7 @@
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { VegIndicator } from "@/components/veg-indicator";
 import { MAJOR_CITIES } from "@/lib/external-places";
 import { createClient } from "@/lib/supabase/client";
 import { sanitizeNextPath, validateUsername } from "@/lib/validators";
@@ -30,6 +31,9 @@ export function LoginForm() {
   const [username, setUsername] = useState("");
   const [cityChoice, setCityChoice] = useState<string>("Hyderabad");
   const [customCity, setCustomCity] = useState("");
+  const [dietPreference, setDietPreference] = useState<"" | "veg" | "non_veg">(
+    ""
+  );
   const [bio, setBio] = useState("");
   const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>("idle");
 
@@ -133,6 +137,13 @@ export function LoginForm() {
       return;
     }
 
+    if (!dietPreference) {
+      setErrorMessage(
+        "Please select Vegetarian or Non-Vegetarian so we can personalize your suggestions."
+      );
+      return;
+    }
+
     const cleanBio = bio.trim();
     if (cleanBio.length > 160) {
       setErrorMessage("Bio must be 160 characters or fewer.");
@@ -160,6 +171,7 @@ export function LoginForm() {
             username: userCheck.value,
             city: resolvedCity,
             bio: cleanBio || null,
+            diet_preference: dietPreference,
           },
         },
       });
@@ -178,6 +190,7 @@ export function LoginForm() {
             username: userCheck.value,
             city: resolvedCity,
             bio: cleanBio || null,
+            diet_preference: dietPreference,
           })
           .eq("id", data.user.id);
 
@@ -283,7 +296,7 @@ export function LoginForm() {
                   maxLength={60}
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
-                  placeholder="Chandan Sai Pavan"
+                  placeholder="Your full name"
                   className="block min-h-11 w-full rounded-xl border border-border-strong bg-background px-3.5 text-sm text-foreground placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
                 />
               </div>
@@ -388,6 +401,69 @@ export function LoginForm() {
                   />
                 </div>
               )}
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-foreground">
+                Food Preference <span className="text-danger">*</span>
+              </span>
+              <div
+                role="group"
+                aria-label="Food preference"
+                className="grid gap-2.5 sm:grid-cols-2"
+              >
+                <button
+                  type="button"
+                  aria-pressed={dietPreference === "veg"}
+                  onClick={() => {
+                    setDietPreference("veg");
+                    setErrorMessage(null);
+                  }}
+                  className={`flex min-h-14 items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
+                    dietPreference === "veg"
+                      ? "border-herb bg-herb-soft text-herb-soft-fg ring-1 ring-herb/40"
+                      : "border-border-strong bg-background text-foreground hover:border-border-strong hover:bg-surface-muted"
+                  }`}
+                >
+                  <span className="mt-1 shrink-0">
+                    <VegIndicator isVeg />
+                  </span>
+                  <span className="min-w-0 space-y-0.5">
+                    <span className="block text-sm font-semibold">
+                      Vegetarian
+                    </span>
+                    <span className="block text-[11px] leading-snug opacity-80">
+                      Suggest strictly vegetarian dishes &amp; spots
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={dietPreference === "non_veg"}
+                  onClick={() => {
+                    setDietPreference("non_veg");
+                    setErrorMessage(null);
+                  }}
+                  className={`flex min-h-14 items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
+                    dietPreference === "non_veg"
+                      ? "border-accent bg-accent-soft text-accent-soft-fg ring-1 ring-accent/40"
+                      : "border-border-strong bg-background text-foreground hover:border-border-strong hover:bg-surface-muted"
+                  }`}
+                >
+                  <span className="mt-1 shrink-0">
+                    <VegIndicator isVeg={false} />
+                  </span>
+                  <span className="min-w-0 space-y-0.5">
+                    <span className="block text-sm font-semibold">
+                      Non-Vegetarian
+                    </span>
+                    <span className="block text-[11px] leading-snug opacity-80">
+                      Highlight signature non-veg &amp; all dishes
+                    </span>
+                  </span>
+                </button>
+              </div>
             </div>
 
             <div className="space-y-1.5">

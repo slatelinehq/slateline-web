@@ -26,6 +26,7 @@ async function SettingsContent() {
         bio: profile?.bio ?? null,
         city: profile?.city ?? "Hyderabad",
         avatar_url: profile?.avatar_url ?? null,
+        diet_preference: profile?.diet_preference ?? "all",
       }}
     />
   );

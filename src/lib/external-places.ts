@@ -14,8 +14,9 @@ export type ParsedBulkMenuItem = {
 };
 
 export const MAJOR_CITIES = [
-  "Hyderabad",
   "Bengaluru",
+  "Hyderabad",
+  "Visakhapatnam",
   "Mumbai",
   "Delhi NCR",
   "Chennai",
@@ -27,6 +28,9 @@ export const MAJOR_CITIES = [
 export const CITY_ALIASES: Record<string, string> = {
   bangalore: "Bengaluru",
   blr: "Bengaluru",
+  vizag: "Visakhapatnam",
+  waltair: "Visakhapatnam",
+  visakha: "Visakhapatnam",
   bombay: "Mumbai",
   madras: "Chennai",
   calcutta: "Kolkata",

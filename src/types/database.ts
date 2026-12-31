@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          is_revisit: boolean
           logged_date: string
           mode: string
           rating: number | null
@@ -28,6 +29,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          is_revisit?: boolean
           logged_date?: string
           mode: string
           rating?: number | null
@@ -37,6 +39,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          is_revisit?: boolean
           logged_date?: string
           mode?: string
           rating?: number | null
@@ -415,6 +418,7 @@ export type Database = {
           city: string | null
           created_at: string
           curator_badge: string | null
+          diet_preference: string
           display_name: string | null
           id: string
           username: string
@@ -426,6 +430,7 @@ export type Database = {
           city?: string | null
           created_at?: string
           curator_badge?: string | null
+          diet_preference?: string
           display_name?: string | null
           id: string
           username: string
@@ -436,6 +441,7 @@ export type Database = {
           city?: string | null
           created_at?: string
           curator_badge?: string | null
+          diet_preference?: string
           display_name?: string | null
           id?: string
           username?: string
@@ -503,7 +509,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_city_place_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          city: string
+          place_count: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

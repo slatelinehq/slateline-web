@@ -26,6 +26,7 @@ import {
 import { MapPicker, type MapCoords } from "@/components/map-picker";
 import { StarRatingInput } from "@/components/star-rating-input";
 import { VegIndicator } from "@/components/veg-indicator";
+import { getSuggestedMenuForCuisine } from "@/lib/cuisine-menus";
 import {
   normalizeCityAlias,
   normalizeSearchQueryWithCityAliases,
@@ -53,6 +54,7 @@ export type SelectableSpot = {
   name: string;
   area: string | null;
   city: string;
+  cuisine?: string | null;
 };
 
 export type EditableDishEntry = {
@@ -60,6 +62,7 @@ export type EditableDishEntry = {
   rating: number;
   review: string;
   logged_date: string;
+  is_revisit?: boolean;
   dish_name: string;
   price_inr: number | null;
   photo_url: string | null;
@@ -85,6 +88,7 @@ type LogDishFormProps = {
   initialPrice?: string;
   initialWishlistId?: string | null;
   initialWhenPast?: boolean;
+  initialRevisit?: boolean;
   editEntry?: EditableDishEntry | null;
 };
 
@@ -148,6 +152,7 @@ export function LogDishForm({
   initialPrice = "",
   initialWishlistId = null,
   initialWhenPast = false,
+  initialRevisit = false,
   editEntry = null,
 }: LogDishFormProps) {
   const router = useRouter();
@@ -214,8 +219,14 @@ export function LogDishForm({
   const [tags, setTags] = useState<string[]>(editEntry?.tags ?? []);
   const [customTagInput, setCustomTagInput] = useState("");
 
-  // Repeat visit notice state
+  // Repeat visit notice & explicit revisit flag
   const [previousLogDate, setPreviousLogDate] = useState<string | null>(null);
+  const [isRevisit, setIsRevisit] = useState<boolean>(
+    Boolean(editEntry?.is_revisit ?? initialRevisit)
+  );
+  const revisitTouchedRef = useRef<boolean>(
+    Boolean(editEntry) || initialRevisit
+  );
 
   // Photo compression & existing photo state
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(
@@ -252,7 +263,7 @@ export function LogDishForm({
       try {
         let query = supabase
           .from("places")
-          .select("id, name, area, city")
+          .select("id, name, area, city, cuisine")
           .order("name", { ascending: true })
           .limit(fullQuery ? 12 : 10);
 
@@ -357,6 +368,9 @@ export function LogDishForm({
           }
         }
         setPreviousLogDate(latestDate);
+        if (latestDate && !revisitTouchedRef.current) {
+          setIsRevisit(true);
+        }
       } catch {
         // Non-fatal
       }
@@ -702,6 +716,7 @@ export function LogDishForm({
             rating,
             review: cleanReview || null,
             logged_date: loggedDate,
+            is_revisit: isRevisit,
           })
           .eq("id", editEntry.id)
           .eq("user_id", userId);
@@ -747,6 +762,7 @@ export function LogDishForm({
           rating,
           review: cleanReview || null,
           logged_date: loggedDate,
+          is_revisit: isRevisit,
         })
         .select("id")
         .single();
@@ -1213,6 +1229,63 @@ export function LogDishForm({
         </section>
       )}
 
+      {/* Cuisine-based quick-pick suggestions when spot has no saved menu yet */}
+      {selectedSpot &&
+        !addingNewSpot &&
+        !loadingMenu &&
+        menuItems.length === 0 &&
+        (() => {
+          const suggested = getSuggestedMenuForCuisine(
+            selectedSpot.cuisine,
+            selectedSpot.name
+          );
+          return (
+            <section
+              aria-label="Suggested dishes"
+              className="space-y-3 rounded-xl border border-border bg-background p-4"
+            >
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Suggested dishes for {suggested.label}
+                </p>
+                <p className="text-[11px] text-muted">
+                  No menu saved yet for {selectedSpot.name}. Tap a quick-pick
+                  dish below to fill it in and help build this menu.
+                </p>
+              </div>
+              <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
+                {suggested.items.map((item) => {
+                  const isSelected =
+                    dishName.trim().toLowerCase() ===
+                    item.name.trim().toLowerCase();
+                  return (
+                    <button
+                      key={`suggested-${item.name}`}
+                      type="button"
+                      onClick={() => {
+                        setDishName(item.name);
+                        setPriceInr(String(item.price_inr));
+                        setAddToSpotMenu(true);
+                      }}
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors sm:min-h-8 ${
+                        isSelected
+                          ? "border-accent bg-accent-soft text-accent-soft-fg"
+                          : "border-border bg-surface text-foreground hover:border-border-strong"
+                      }`}
+                    >
+                      <VegIndicator isVeg={item.is_veg} />
+                      <span>{item.name}</span>
+                      <span className="text-muted">
+                        {formatInr(item.price_inr)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
+
       {/* 2. Dish name & rating */}
       <div className="grid gap-5">
         <div className="space-y-2">
@@ -1245,11 +1318,28 @@ export function LogDishForm({
               <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
                 You logged this dish here before (
-                {formatLoggedDate(previousLogDate)}) — this will be marked as a{" "}
-                <strong>Re-ate</strong> in your Diary.
+                {formatLoggedDate(previousLogDate)}) — tagged as a{" "}
+                <strong>Revisit</strong> in your Diary.
               </span>
             </div>
           )}
+
+          <label className="inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-border-strong sm:min-h-9">
+            <input
+              type="checkbox"
+              checked={isRevisit}
+              onChange={(event) => {
+                revisitTouchedRef.current = true;
+                setIsRevisit(event.target.checked);
+              }}
+              className="h-4 w-4 rounded border-border-strong accent-accent"
+            />
+            <RotateCcw
+              className="h-3.5 w-3.5 shrink-0 text-accent"
+              aria-hidden="true"
+            />
+            <span>I&apos;ve eaten this before (Revisit)</span>
+          </label>
 
           {dishName.trim().length > 0 && !dishMatchesMenu && !isEditing && (
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs text-muted sm:min-h-7">

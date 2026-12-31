@@ -4,7 +4,13 @@ import type { Tables } from "@/types/database";
 
 export type NavProfile = Pick<
   Tables<"profiles">,
-  "id" | "username" | "display_name" | "avatar_url" | "bio" | "city"
+  | "id"
+  | "username"
+  | "display_name"
+  | "avatar_url"
+  | "bio"
+  | "city"
+  | "diet_preference"
 >;
 
 export async function getAuthSession(): Promise<{
@@ -27,7 +33,7 @@ export async function getAuthSession(): Promise<{
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, username, display_name, avatar_url, bio, city")
+    .select("id, username, display_name, avatar_url, bio, city, diet_preference")
     .eq("id", userId)
     .maybeSingle();
 

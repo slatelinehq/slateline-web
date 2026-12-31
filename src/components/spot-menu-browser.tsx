@@ -1,10 +1,11 @@
 "use client";
 
-import { Plus, Search, Utensils, X } from "lucide-react";
+import { Plus, Search, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { VegIndicator } from "@/components/veg-indicator";
 import { WishlistButton } from "@/components/wishlist-button";
+import { getSuggestedMenuForCuisine } from "@/lib/cuisine-menus";
 import { formatInr } from "@/lib/validators";
 
 export type SpotMenuDisplayItem = {
@@ -21,17 +22,24 @@ export type SpotMenuDisplayItem = {
 
 type SpotMenuBrowserProps = {
   placeId: string;
+  placeName?: string;
+  cuisine?: string | null;
   items: SpotMenuDisplayItem[];
   currentUserId?: string | null;
+  userDietPreference?: string | null;
 };
 
 export function SpotMenuBrowser({
   placeId,
+  placeName = "",
+  cuisine = null,
   items,
   currentUserId = null,
+  userDietPreference = "all",
 }: SpotMenuBrowserProps) {
+  const isUserVeg = userDietPreference === "veg";
   const [search, setSearch] = useState("");
-  const [vegOnly, setVegOnly] = useState(false);
+  const [vegOnly, setVegOnly] = useState(isUserVeg);
   const [activeCategory, setActiveCategory] = useState("All");
 
   const categories = useMemo(() => {
@@ -83,19 +91,87 @@ export function SpotMenuBrowser({
     });
   }, [filteredItems]);
 
+  // Empty community menu → show cuisine-based starter quick-pick dishes
   if (items.length === 0) {
+    const suggested = getSuggestedMenuForCuisine(cuisine, placeName);
+    const orderedSuggested = [...suggested.items].sort((a, b) => {
+      if (userDietPreference === "veg") {
+        const aVeg = a.is_veg === true ? 0 : 1;
+        const bVeg = b.is_veg === true ? 0 : 1;
+        return aVeg - bVeg;
+      }
+      if (userDietPreference === "non_veg") {
+        const aNon = a.is_veg === false ? 0 : 1;
+        const bNon = b.is_veg === false ? 0 : 1;
+        return aNon - bNon;
+      }
+      return 0;
+    });
+    const visibleSuggested =
+      vegOnly && orderedSuggested.some((i) => i.is_veg === true)
+        ? orderedSuggested.filter((i) => i.is_veg === true)
+        : orderedSuggested;
     return (
-      <div className="rounded-2xl border border-border bg-surface px-6 py-10 text-center">
-        <Utensils
-          className="mx-auto mb-2 h-5 w-5 text-muted"
-          aria-hidden="true"
-        />
-        <p className="text-sm font-medium text-foreground">
-          No menu items listed yet
-        </p>
-        <p className="mt-1 text-xs text-muted">
-          Add a single dish or bulk paste an entire menu above.
-        </p>
+      <div className="space-y-3 overflow-hidden rounded-2xl border border-border bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-muted px-4 py-3 sm:px-5">
+          <div className="space-y-0.5">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Sparkles className="h-3.5 w-3.5 text-saffron" aria-hidden="true" />
+              Suggested dishes for {suggested.label}
+            </p>
+            <p className="text-[11px] text-muted">
+              Community menu not added yet — tap Log to record a dish &amp; start
+              building the real menu.
+            </p>
+          </div>
+          {isUserVeg && (
+            <button
+              type="button"
+              onClick={() => setVegOnly((p) => !p)}
+              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-herb bg-herb-soft px-3 text-[11px] font-medium text-herb-soft-fg sm:min-h-7"
+            >
+              {vegOnly ? "Showing Veg · Show all" : "Show Veg only"}
+            </button>
+          )}
+        </div>
+
+        <ul className="divide-y divide-border">
+          {visibleSuggested.map((item) => {
+            const logHref = `/log?spot=${placeId}&dish=${encodeURIComponent(
+              item.name
+            )}&price=${item.price_inr}`;
+            return (
+              <li
+                key={`sug-${item.name}`}
+                className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/70 sm:px-5"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <VegIndicator isVeg={item.is_veg} />
+                    <span className="break-words text-sm font-medium text-foreground">
+                      {item.name}
+                    </span>
+                    <span className="text-[11px] text-muted">
+                      {item.category}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted">
+                    ~{formatInr(item.price_inr)} indicative
+                  </p>
+                </div>
+
+                <Link
+                  href={logHref}
+                  aria-label={`Log suggested dish ${item.name}`}
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:border-accent hover:text-accent sm:min-h-8"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Log
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     );
   }
@@ -137,7 +213,7 @@ export function SpotMenuBrowser({
           aria-pressed={vegOnly}
           className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-medium whitespace-nowrap transition-colors ${
             vegOnly
-              ? "border-green-700 bg-green-50 text-green-800 dark:border-green-500 dark:bg-green-950/50 dark:text-green-300"
+              ? "border-herb bg-herb-soft text-herb-soft-fg"
               : "border-border bg-surface text-foreground hover:border-border-strong"
           }`}
         >
@@ -145,6 +221,23 @@ export function SpotMenuBrowser({
           <span>Veg only</span>
         </button>
       </div>
+
+      {/* Subtle diet-preference banner when Veg default is active */}
+      {isUserVeg && vegOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-herb/40 bg-herb-soft px-3.5 py-2 text-xs text-herb-soft-fg">
+          <span className="inline-flex items-center gap-2 font-medium">
+            <VegIndicator isVeg />
+            Showing Veg items for your preference
+          </span>
+          <button
+            type="button"
+            onClick={() => setVegOnly(false)}
+            className="font-semibold underline underline-offset-2"
+          >
+            Show all
+          </button>
+        </div>
+      )}
 
       {/* Category pills */}
       <div
@@ -201,7 +294,7 @@ export function SpotMenuBrowser({
                   return (
                     <li
                       key={item.id}
-                      className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+                      className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-surface-muted/70 sm:px-5"
                     >
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">

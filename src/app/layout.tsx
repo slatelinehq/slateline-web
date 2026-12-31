@@ -22,13 +22,39 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL || "https://slateline-delta.vercel.app";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     default: "Slateline — Social Food Diary",
     template: "%s | Slateline",
   },
   description:
     "Track dishes you've eaten, explore menus across India, and share honest reviews with friends on Slateline.",
+  openGraph: {
+    type: "website",
+    siteName: "Slateline",
+    title: "Slateline — Social Food Diary",
+    description:
+      "Track dishes you've eaten, explore menus across India, and share honest reviews with friends on Slateline.",
+    images: [
+      {
+        url: "/images/food/hyderabadi-biryani.webp",
+        width: 1200,
+        height: 900,
+        alt: "Slateline — Social Food Diary",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Slateline — Social Food Diary",
+    description:
+      "Track dishes you've eaten, explore menus across India, and share honest reviews with friends on Slateline.",
+    images: ["/images/food/hyderabadi-biryani.webp"],
+  },
 };
 
 export const viewport: Viewport = {

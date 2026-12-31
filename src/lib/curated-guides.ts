@@ -5,6 +5,8 @@ export type CuratedGuide = {
   cityLabel: string;
   href: string;
   spotsHint: string[];
+  imageSrc: string;
+  imageAlt: string;
 };
 
 export type CommunityShowdown = {
@@ -14,6 +16,8 @@ export type CommunityShowdown = {
   ctaLabel: string;
   href: string;
   tag: string;
+  imageSrc: string;
+  imageAlt: string;
 };
 
 export const CURATED_CITY_GUIDES: CuratedGuide[] = [
@@ -24,6 +28,8 @@ export const CURATED_CITY_GUIDES: CuratedGuide[] = [
     cityLabel: "Hyderabad",
     href: "/explore?city=Hyderabad&q=biryani",
     spotsHint: ["Hotel Shadab", "Shah Ghouse", "Cafe Bahar", "Bawarchi"],
+    imageSrc: "/images/food/mutton-dum-biryani.webp",
+    imageAlt: "Fragrant saffron Hyderabadi mutton dum biryani",
   },
   {
     id: "bengaluru-dosa-coffee",
@@ -32,6 +38,8 @@ export const CURATED_CITY_GUIDES: CuratedGuide[] = [
     cityLabel: "Bengaluru",
     href: "/explore?city=Bengaluru&q=dosa",
     spotsHint: ["MTR", "Vidyarthi Bhavan", "CTR", "Brahmin's Coffee Bar"],
+    imageSrc: "/images/food/ghee-roast-dosa.webp",
+    imageAlt: "Golden crisp ghee roast dosa with accompaniments",
   },
   {
     id: "mumbai-irani-street",
@@ -40,6 +48,8 @@ export const CURATED_CITY_GUIDES: CuratedGuide[] = [
     cityLabel: "Mumbai",
     href: "/explore?city=Mumbai",
     spotsHint: ["Britannia & Co.", "Kyani & Co.", "Cafe Madras", "Sardar"],
+    imageSrc: "/images/food/irani-chai-bun.webp",
+    imageAlt: "Warm frothy milk chai in classic glass mugs",
   },
 ];
 
@@ -52,6 +62,8 @@ export const COMMUNITY_SHOWDOWNS: CommunityShowdown[] = [
     ctaLabel: "Compare spots",
     href: "/explore?city=Hyderabad&q=biryani",
     tag: "Hyderabad",
+    imageSrc: "/images/food/hyderabadi-biryani.webp",
+    imageAlt: "Hyderabadi biryani showdown",
   },
   {
     id: "filter-coffee-tiffins",
@@ -61,6 +73,8 @@ export const COMMUNITY_SHOWDOWNS: CommunityShowdown[] = [
     ctaLabel: "Explore tiffins",
     href: "/explore?city=Bengaluru&q=dosa",
     tag: "South India",
+    imageSrc: "/images/food/filter-coffee.webp",
+    imageAlt: "Frothy South Indian filter coffee",
   },
   {
     id: "kebabs-and-chaats",
@@ -70,5 +84,7 @@ export const COMMUNITY_SHOWDOWNS: CommunityShowdown[] = [
     ctaLabel: "Explore kebabs",
     href: "/explore?q=kebab",
     tag: "Pan-India",
+    imageSrc: "/images/food/seekh-kebabs.webp",
+    imageAlt: "Charred seekh kebabs off the grill",
   },
 ];

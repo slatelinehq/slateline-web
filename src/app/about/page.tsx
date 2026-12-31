@@ -1,6 +1,7 @@
-import { Database, Globe, Map, Users } from "lucide-react";
+import { Camera, Database, Globe, Map, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EDITORIAL_PHOTO_CREDITS } from "@/lib/editorial-images";
 
 export const metadata: Metadata = {
   title: "About & Data Sources",
@@ -101,7 +102,7 @@ export default function AboutPage() {
               Curated Pan-India Starter Catalog
             </h3>
             <p className="text-xs leading-relaxed text-muted">
-              Our starter catalog covers 81 iconic places and ~997 menu items
+              Our starter catalog covers 82 iconic places and 1,017 menu items
               across Hyderabad, Bengaluru, Mumbai, Delhi NCR, Chennai, Kolkata,
               Pune, and Jaipur. Prices and availability are indicative starting
               values and may vary at the restaurant.
@@ -117,6 +118,23 @@ export default function AboutPage() {
               Unlisted street stalls, menu additions and price updates, dish
               photos, half-star ratings, written reviews, likes, and ranked
               lists are contributed directly by Slateline members.
+            </p>
+          </div>
+          <div className="space-y-2 rounded-2xl border border-border bg-surface p-5 sm:col-span-2">
+            <Camera className="h-5 w-5 text-accent" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-foreground">
+              Editorial Food Photography &amp; Member Photos
+            </h3>
+            <p className="text-xs leading-relaxed text-muted">
+              Starter city guides, spot covers, and showcase curator entries use{" "}
+              {EDITORIAL_PHOTO_CREDITS.length} locally optimized, open-licensed
+              editorial food photographs sourced from Wikimedia Commons under
+              Creative Commons licenses (including{" "}
+              {EDITORIAL_PHOTO_CREDITS.slice(0, 4)
+                .map((c) => c.label)
+                .join(", ")}
+              , and more). Member dish logs display real photos uploaded by the
+              Slateline community.
             </p>
           </div>
         </div>

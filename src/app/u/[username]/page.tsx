@@ -7,6 +7,7 @@ import {
   MapPin,
   Pin,
   Plus,
+  RotateCcw,
   Settings,
   Users,
   Utensils,
@@ -28,7 +29,7 @@ import {
   type WishlistDisplayItem,
 } from "@/components/wishlist-item-card";
 import { getAuthSession } from "@/lib/auth";
-import { getCulinaryPosterClass } from "@/lib/culinary-tiles";
+import { assignUniqueImagesForDishes } from "@/lib/editorial-images";
 import { createClient } from "@/lib/supabase/server";
 
 type ProfileTab =
@@ -47,6 +48,9 @@ type ProfilePageProps = {
     year?: string | string[];
     month?: string | string[];
     minRating?: string | string[];
+    city?: string | string[];
+    revisits?: string | string[];
+    reviewed?: string | string[];
   }>;
 };
 
@@ -61,17 +65,52 @@ export async function generateMetadata({
   const supabase = await createClient();
   const { data: profile } = await supabase
     .from("profiles")
-    .select("username, display_name")
+    .select("id, username, display_name, bio, city")
     .eq("username", normalized)
     .maybeSingle();
 
   if (!profile) notFound();
 
+  const { count: dishCount } = await supabase
+    .from("entries")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", profile.id)
+    .eq("mode", "food");
+
+  const displayName = profile.display_name || `@${profile.username}`;
+  const metaParts = [
+    profile.city,
+    `${dishCount ?? 0} ${dishCount === 1 ? "dish logged" : "dishes logged"}`,
+    profile.bio,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const description =
+    metaParts || `Food diary, favorites, and lists for @${profile.username} on Slateline.`;
+
   return {
     title: profile.display_name
       ? `${profile.display_name} (@${profile.username})`
       : `@${profile.username}`,
-    description: `Food diary, favorites, wishlist, and lists for @${profile.username} on Slateline.`,
+    description,
+    openGraph: {
+      title: `${displayName} (@${profile.username}) | Slateline`,
+      description,
+      images: [
+        {
+          url: "/images/food/masala-dosa.webp",
+          width: 1200,
+          height: 900,
+          alt: `${displayName} on Slateline`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${displayName} (@${profile.username})`,
+      description,
+      images: ["/images/food/masala-dosa.webp"],
+    },
   };
 }
 
@@ -154,6 +193,15 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
   const rawMinRating = Array.isArray(resolvedSearch.minRating)
     ? resolvedSearch.minRating[0]
     : resolvedSearch.minRating;
+  const rawCity = Array.isArray(resolvedSearch.city)
+    ? resolvedSearch.city[0]
+    : resolvedSearch.city;
+  const rawRevisits = Array.isArray(resolvedSearch.revisits)
+    ? resolvedSearch.revisits[0]
+    : resolvedSearch.revisits;
+  const rawReviewed = Array.isArray(resolvedSearch.reviewed)
+    ? resolvedSearch.reviewed[0]
+    : resolvedSearch.reviewed;
   const activeTab: ProfileTab =
     rawTab === "diary" ||
     rawTab === "wishlist" ||
@@ -300,6 +348,14 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
     })
     .slice(0, 4);
 
+  const favoriteImageMap = assignUniqueImagesForDishes(
+    pinnedFavorites.map((fav) => ({
+      id: fav.entryId,
+      dishName: fav.dishName,
+      photoUrl: fav.photoUrl,
+    }))
+  );
+
   let dishItems: FoodFeedItem[] = [];
   let wishlistItems: WishlistDisplayItem[] = [];
   let userLists: { id: string; title: string; slug: string; itemCount: number }[] =
@@ -316,6 +372,7 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
         rating,
         review,
         logged_date,
+        is_revisit,
         created_at,
         food_entries (
           dish_name,
@@ -348,6 +405,7 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
         rating: row.rating,
         review: row.review,
         logged_date: row.logged_date,
+        is_revisit: Boolean(row.is_revisit),
         created_at: row.created_at,
         profile: {
           username: profile.username,
@@ -594,7 +652,7 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
         </div>
       </section>
 
-      {/* Top-4 Favorite Dishes Strip */}
+      {/* Top-4 Favorite Dishes Strip — photo-forward Letterboxd poster tiles */}
       {pinnedFavorites.length > 0 && (
         <section className="space-y-3">
           <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
@@ -602,57 +660,69 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
             Favorite Dishes
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {pinnedFavorites.map((fav) => (
-              <Link
-                key={fav.entryId}
-                href={fav.place ? `/spot/${fav.place.id}` : `/u/${profile.username}`}
-                className="group overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-border-strong"
-              >
+            {pinnedFavorites.map((fav) => {
+              const assigned = favoriteImageMap.get(fav.entryId);
+              const imgSrc = assigned?.src ?? "/images/food/masala-dosa.webp";
+              const imgAlt = assigned?.alt ?? fav.dishName;
+              const revisitHref = fav.place
+                ? `/log?spot=${fav.place.id}&dish=${encodeURIComponent(fav.dishName)}&revisit=1`
+                : null;
+              return (
                 <div
-                  className={`relative aspect-[4/3] w-full overflow-hidden border-b border-border ${
-                    fav.photoUrl
-                      ? "bg-surface-muted"
-                      : getCulinaryPosterClass(
-                          `${fav.dishName} ${fav.place?.name ?? ""}`
-                        )
-                  }`}
+                  key={fav.entryId}
+                  className="group relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-border bg-surface-muted transition-all hover:border-accent/50 hover:shadow-sm"
                 >
-                  {fav.photoUrl ? (
+                  <Link
+                    href={
+                      fav.place
+                        ? `/spot/${fav.place.id}`
+                        : `/u/${profile.username}`
+                    }
+                    className="relative block h-full w-full"
+                  >
                     <Image
-                      src={fav.photoUrl}
-                      alt={fav.dishName}
+                      src={imgSrc}
+                      alt={imgAlt}
                       fill
+                      quality={82}
                       sizes="(max-width: 640px) 50vw, 25vw"
-                      className="object-cover"
+                      className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
-                  ) : (
-                    <div className="flex h-full flex-col justify-between p-3">
-                      <Utensils className="h-4 w-4 opacity-70" aria-hidden="true" />
-                      <span className="line-clamp-2 font-display text-sm font-semibold leading-snug">
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 space-y-1 p-3 text-[#FFFDF9]">
+                      <p className="line-clamp-2 font-display text-sm font-semibold leading-snug">
                         {fav.dishName}
-                      </span>
+                      </p>
+                      {fav.place && (
+                        <p className="truncate text-[11px] text-white/80">
+                          {fav.place.name}
+                        </p>
+                      )}
+                      {fav.rating !== null && (
+                        <StarDisplay
+                          rating={Number(fav.rating)}
+                          size="sm"
+                          idPrefix={`fav-${fav.entryId}`}
+                        />
+                      )}
                     </div>
+                  </Link>
+                  {revisitHref && (
+                    <Link
+                      href={revisitHref}
+                      aria-label={`Log or revisit ${fav.dishName}`}
+                      className="pointer-events-none absolute top-2 right-2 z-10 hidden items-center gap-1 rounded-full border border-white/25 bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-[#FFFDF9] opacity-0 transition-opacity hover:bg-accent hover:border-accent group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 sm:inline-flex"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      Revisit
+                    </Link>
                   )}
                 </div>
-                <div className="space-y-1 p-3">
-                  <p className="truncate text-xs font-semibold text-foreground group-hover:text-accent">
-                    {fav.dishName}
-                  </p>
-                  {fav.place && (
-                    <p className="truncate text-[11px] text-muted">
-                      {fav.place.name}
-                    </p>
-                  )}
-                  {fav.rating !== null && (
-                    <StarDisplay
-                      rating={Number(fav.rating)}
-                      size="sm"
-                      idPrefix={`fav-${fav.entryId}`}
-                    />
-                  )}
-                </div>
-              </Link>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -827,6 +897,9 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
           initialYear={rawYear?.trim() ?? ""}
           initialMonth={rawMonth?.trim() ?? ""}
           initialMinRating={rawMinRating?.trim() ?? ""}
+          initialCity={rawCity?.trim() ?? ""}
+          initialRevisitOnly={rawRevisits === "1"}
+          initialWithReview={rawReviewed === "1"}
         />
       ) : activeTab === "wishlist" ? (
         <section className="space-y-4">

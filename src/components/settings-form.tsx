@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { Avatar } from "@/components/avatar";
+import { VegIndicator } from "@/components/veg-indicator";
 import { compressAvatarImage } from "@/lib/image-compression";
 import { createClient } from "@/lib/supabase/client";
 import { extractDishPhotoPath, validateUsername } from "@/lib/validators";
@@ -25,8 +26,16 @@ type SettingsFormProps = {
     bio: string | null;
     city: string | null;
     avatar_url: string | null;
+    diet_preference?: string | null;
   };
 };
+
+type DietPreference = "veg" | "non_veg" | "all";
+
+function normalizeDietPreference(value?: string | null): DietPreference {
+  if (value === "veg" || value === "non_veg") return value;
+  return "all";
+}
 
 export function SettingsForm({
   userId,
@@ -42,6 +51,9 @@ export function SettingsForm({
   );
   const [bio, setBio] = useState(initialProfile.bio ?? "");
   const [city, setCity] = useState(initialProfile.city ?? "Hyderabad");
+  const [dietPreference, setDietPreference] = useState<DietPreference>(
+    normalizeDietPreference(initialProfile.diet_preference)
+  );
   const [avatarUrl, setAvatarUrl] = useState<string | null>(
     initialProfile.avatar_url
   );
@@ -183,6 +195,7 @@ export function SettingsForm({
           display_name: cleanDisplayName || null,
           bio: cleanBio || null,
           city: cleanCity,
+          diet_preference: dietPreference,
         })
         .eq("id", userId);
 
@@ -359,7 +372,7 @@ export function SettingsForm({
               maxLength={60}
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="Aarav Rao"
+              placeholder="Your full name"
               className="block min-h-11 w-full rounded-xl border border-border-strong bg-background px-3.5 text-sm text-foreground placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
           </div>
@@ -402,6 +415,61 @@ export function SettingsForm({
             className="block w-full rounded-xl border border-border-strong bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
           <p className="text-right text-xs text-muted">{bio.length}/280</p>
+        </div>
+
+        <div className="space-y-2">
+          <span className="block text-sm font-medium text-foreground">
+            Food preference
+          </span>
+          <p className="text-xs text-muted">
+            Personalizes your Home picks and defaults menu filters on spots.
+          </p>
+          <div
+            role="group"
+            aria-label="Food preference"
+            className="grid gap-2 sm:grid-cols-3"
+          >
+            <button
+              type="button"
+              aria-pressed={dietPreference === "veg"}
+              onClick={() => setDietPreference("veg")}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                dietPreference === "veg"
+                  ? "border-herb bg-herb-soft text-herb-soft-fg ring-1 ring-herb/40"
+                  : "border-border-strong bg-background text-foreground hover:bg-surface-muted"
+              }`}
+            >
+              <VegIndicator isVeg />
+              Vegetarian
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={dietPreference === "non_veg"}
+              onClick={() => setDietPreference("non_veg")}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                dietPreference === "non_veg"
+                  ? "border-accent bg-accent-soft text-accent-soft-fg ring-1 ring-accent/40"
+                  : "border-border-strong bg-background text-foreground hover:bg-surface-muted"
+              }`}
+            >
+              <VegIndicator isVeg={false} />
+              Non-Vegetarian
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={dietPreference === "all"}
+              onClick={() => setDietPreference("all")}
+              className={`inline-flex min-h-11 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                dietPreference === "all"
+                  ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                  : "border-border-strong bg-background text-muted hover:text-foreground"
+              }`}
+            >
+              No preference
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center justify-end pt-2">
