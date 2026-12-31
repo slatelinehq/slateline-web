@@ -7,6 +7,7 @@ import { Avatar } from "@/components/avatar";
 import { CuratorBadge } from "@/components/curator-badge";
 import { EntryCard } from "@/components/entry-card";
 import { FollowButton } from "@/components/follow-button";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 import { getAuthSession } from "@/lib/auth";
 import { assignUniqueImagesForCities } from "@/lib/editorial-images";
 import { MAJOR_CITIES } from "@/lib/external-places";
@@ -184,7 +185,7 @@ async function CommunityContent({ searchParams }: CommunityPageProps) {
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
           City Spotlights
         </h2>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-9">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
           {MAJOR_CITIES.map((city) => {
             const img = citySpotlightImages.get(city) ?? {
               src: "/images/food/hyderabadi-biryani.webp",
@@ -326,9 +327,12 @@ async function CommunityContent({ searchParams }: CommunityPageProps) {
               </Link>
             </div>
 
-            <nav
-              aria-label="Filter community by city"
-              className="flex items-center gap-1.5 overflow-x-auto border-t border-border pt-3 pb-1 sm:pb-0"
+            <HorizontalPillRail
+              as="nav"
+              ariaLabel="Filter community by city"
+              fadeSurface="surface"
+              className="border-t border-border pt-3"
+              innerClassName="gap-1.5"
             >
               {["All", ...MAJOR_CITIES].map((city) => {
                 const isActive =
@@ -348,7 +352,7 @@ async function CommunityContent({ searchParams }: CommunityPageProps) {
                   </Link>
                 );
               })}
-            </nav>
+            </HorizontalPillRail>
           </div>
 
           {filtered.length === 0 ? (

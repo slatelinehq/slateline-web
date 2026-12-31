@@ -516,6 +516,32 @@ export type Database = {
           place_count: number
         }[]
       }
+      search_explore_places: {
+        Args: {
+          p_city?: string
+          p_cuisine?: string
+          p_diet?: string
+          p_has_menu?: boolean
+          p_limit?: number
+          p_logged_only?: boolean
+          p_offset?: number
+          p_price?: string
+          p_query?: string
+          p_sort?: string
+        }
+        Returns: {
+          area: string
+          avg_rating: number
+          city: string
+          cover_photo_url: string
+          cuisine: string
+          id: string
+          log_count: number
+          menu_count: number
+          name: string
+          total_count: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

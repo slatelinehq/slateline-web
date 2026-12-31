@@ -3,6 +3,7 @@
 import { Plus, Search, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 import { VegIndicator } from "@/components/veg-indicator";
 import { WishlistButton } from "@/components/wishlist-button";
 import { getSuggestedMenuForCuisine } from "@/lib/cuisine-menus";
@@ -240,30 +241,31 @@ export function SpotMenuBrowser({
       )}
 
       {/* Category pills */}
-      <div
-        role="group"
-        aria-label="Filter menu by category"
-        className="flex items-center gap-1.5 overflow-x-auto pb-1"
+      <HorizontalPillRail
+        ariaLabel="Filter menu by category"
+        fadeSurface="background"
       >
-        {categories.map((cat) => {
-          const isActive = activeCategory === cat;
-          return (
-            <button
-              key={cat}
-              type="button"
-              aria-pressed={isActive}
-              onClick={() => setActiveCategory(cat)}
-              className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 ${
-                isActive
-                  ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
-                  : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"
-              }`}
-            >
-              {cat}
-            </button>
-          );
-        })}
-      </div>
+        <div role="group" aria-label="Filter menu by category" className="flex items-center gap-1.5">
+          {categories.map((cat) => {
+            const isActive = activeCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setActiveCategory(cat)}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 ${
+                  isActive
+                    ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                    : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"
+                }`}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+      </HorizontalPillRail>
 
       {grouped.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface px-6 py-10 text-center text-sm text-muted">

@@ -23,6 +23,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 import { MapPicker, type MapCoords } from "@/components/map-picker";
 import { StarRatingInput } from "@/components/star-rating-input";
 import { VegIndicator } from "@/components/veg-indicator";
@@ -265,7 +266,7 @@ export function LogDishForm({
           .from("places")
           .select("id, name, area, city, cuisine")
           .order("name", { ascending: true })
-          .limit(fullQuery ? 12 : 10);
+          .limit(fullQuery ? 20 : 12);
 
         if (fullQuery.length > 0) {
           const primaryToken = tokens[0] || fullQuery;
@@ -288,7 +289,19 @@ export function LogDishForm({
 
         const { data } = await query;
         if (!cancelled) {
-          setSpotResults(data ?? []);
+          const rows = data ?? [];
+          if (fullQuery.length > 0) {
+            const needle = (tokens[0] || fullQuery).toLowerCase();
+            rows.sort((a, b) => {
+              const aName = a.name.toLowerCase();
+              const bName = b.name.toLowerCase();
+              const aExact = aName === needle ? 0 : aName.startsWith(needle) ? 1 : 2;
+              const bExact = bName === needle ? 0 : bName.startsWith(needle) ? 1 : 2;
+              if (aExact !== bExact) return aExact - bExact;
+              return aName.localeCompare(bName);
+            });
+          }
+          setSpotResults(rows);
         }
       } finally {
         if (!cancelled) {
@@ -1171,7 +1184,10 @@ export function LogDishForm({
           </div>
 
           {menuCategories.length > 2 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <HorizontalPillRail
+              fadeSurface="background"
+              innerClassName="gap-1.5"
+            >
               {menuCategories.map((cat) => (
                 <button
                   key={cat}
@@ -1187,7 +1203,7 @@ export function LogDishForm({
                   {cat}
                 </button>
               ))}
-            </div>
+            </HorizontalPillRail>
           )}
 
           {loadingMenu ? (

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { AddMenuItemForm } from "@/components/add-menu-item-form";
 import { EntryCard, type FoodFeedItem } from "@/components/entry-card";
@@ -18,6 +19,7 @@ import {
   getEditorialImageForDish,
   getEditorialImageForPlace,
 } from "@/lib/editorial-images";
+import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { formatPriceRange, isValidUuid } from "@/lib/validators";
 
@@ -34,7 +36,7 @@ export async function generateMetadata({
   const { id } = await params;
   if (!isValidUuid(id)) notFound();
 
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data: place } = await supabase
     .from("places")
     .select("name, area, city, cuisine")
@@ -105,6 +107,7 @@ type DishAggregate = {
 };
 
 async function SpotContent({ params, searchParams }: SpotPageProps) {
+  await connection();
   const { id } = await params;
   if (!isValidUuid(id)) notFound();
 

@@ -87,7 +87,7 @@ export async function getCachedCityDirectory(): Promise<{
 
 export async function getCachedPublicPlacesByCity(
   activeCity: string,
-  limit = 12
+  limit = 48
 ): Promise<PublicPlaceSummary[]> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 900 });
@@ -109,7 +109,7 @@ export async function getCachedPublicPlacesByCity(
 }
 
 export async function getCachedPublicRecentEntries(
-  limit = 48
+  limit = 60
 ): Promise<PublicFoodEntry[]> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });

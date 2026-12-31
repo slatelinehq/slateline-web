@@ -127,6 +127,29 @@ export function Footer() {
           </nav>
         </div>
 
+        <div className="space-y-1.5 rounded-xl border border-border bg-background px-4 py-3 text-xs leading-relaxed text-muted">
+          <p className="font-semibold text-foreground">
+            More restaurants, menus &amp; cities coming soon.
+          </p>
+          <p>
+            Missing a favourite local spot or street stall?{" "}
+            <Link
+              href="/explore"
+              className="font-medium text-accent underline underline-offset-2 hover:opacity-85"
+            >
+              Search live on OpenStreetMap
+            </Link>{" "}
+            or{" "}
+            <Link
+              href="/log"
+              className="font-medium text-accent underline underline-offset-2 hover:opacity-85"
+            >
+              add it in seconds while logging
+            </Link>
+            .
+          </p>
+        </div>
+
         <div className="space-y-1.5 border-t border-border pt-5 text-xs leading-relaxed text-muted">
           <p>© 2026 Slateline. Made by food lovers in India.</p>
           <p>

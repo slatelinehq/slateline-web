@@ -3,6 +3,7 @@
 import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 
 export type ExploreTab = "all" | "dishes" | "spots" | "people";
 
@@ -90,31 +91,32 @@ export function ExploreSearchBar({
         </button>
       </form>
 
-      <div
-        role="tablist"
-        aria-label="Explore categories"
-        className="flex items-center gap-2 overflow-x-auto pb-1"
+      <HorizontalPillRail
+        ariaLabel="Explore categories"
+        fadeSurface="background"
       >
-        {TABS.map(({ value, label }) => {
-          const isActive = activeTab === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => navigate(query, value)}
-              className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 sm:px-3.5 ${
-                isActive
-                  ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
-                  : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"
-              }`}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+        <div role="tablist" aria-label="Explore categories" className="flex items-center gap-2">
+          {TABS.map(({ value, label }) => {
+            const isActive = activeTab === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => navigate(query, value)}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 sm:px-3.5 ${
+                  isActive
+                    ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
+                    : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </HorizontalPillRail>
     </div>
   );
 }

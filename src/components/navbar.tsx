@@ -1,4 +1,5 @@
 import { Compass, Home, Plus, Search, User } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { getAuthSession } from "@/lib/auth";
@@ -74,9 +75,13 @@ export function Navbar() {
             href="/"
             className="inline-flex min-h-11 shrink-0 items-center gap-2 font-display text-xl font-semibold tracking-tight whitespace-nowrap text-foreground sm:min-h-9"
           >
-            <span
-              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-accent ring-2 ring-saffron/45"
-              aria-hidden="true"
+            <Image
+              src="/images/brand/logo-mark.png"
+              alt=""
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0 rounded-md object-contain"
+              priority
             />
             <span>Slateline</span>
           </Link>

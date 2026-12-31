@@ -22,6 +22,7 @@ import {
 } from "@/components/explore-search-bar";
 import { ExternalPlacesSearch } from "@/components/external-places-search";
 import { FollowButton } from "@/components/follow-button";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 import { VegIndicator } from "@/components/veg-indicator";
 import { WishlistButton } from "@/components/wishlist-button";
 import { getAuthSession } from "@/lib/auth";
@@ -533,9 +534,10 @@ async function ExploreContent({ searchParams }: ExplorePageProps) {
   }
 
   const cityFilterBar = (
-    <nav
-      aria-label="Filter places by city"
-      className="flex items-center gap-2 overflow-x-auto pb-1"
+    <HorizontalPillRail
+      as="nav"
+      ariaLabel="Filter places by city"
+      fadeSurface="background"
     >
       {cityPills.map((city) => {
         const isActive = activeCity.toLowerCase() === city.toLowerCase();
@@ -565,92 +567,31 @@ async function ExploreContent({ searchParams }: ExplorePageProps) {
           </Link>
         );
       })}
-    </nav>
+    </HorizontalPillRail>
   );
 
-  // Empty query → paginated Discovery showcase
+  // Empty query → scalable SQL RPC Discovery showcase (zero .in() limits, zero 1000-row truncation)
   if (!sanitized) {
     const from = (currentPage - 1) * SPOTS_PER_PAGE;
-    const to = from + SPOTS_PER_PAGE - 1;
 
     const shouldLoadSpots = activeTab === "all" || activeTab === "spots";
     const shouldLoadPeople = activeTab === "all" || activeTab === "people";
 
-    // Pre-filter candidate place IDs when menu/diet/price/logged/popular/rating filters need SQL scoping
-    const needsMenuFilter = Boolean(dietFilter || priceFilter || hasMenuOnly);
-    const needsLogFilter = loggedOnly;
-
-    let restrictedPlaceIds: string[] | null = null;
-    if (shouldLoadSpots && (needsMenuFilter || needsLogFilter)) {
-      const [menuPlaceRes, logPlaceRes] = await Promise.all([
-        needsMenuFilter
-          ? (() => {
-              let mq = supabase.from("menu_items").select("place_id");
-              if (dietFilter === "veg") mq = mq.eq("is_veg", true);
-              else if (dietFilter === "nonveg") mq = mq.eq("is_veg", false);
-              if (priceFilter === "under150") mq = mq.lt("price_inr", 150);
-              else if (priceFilter === "150to400")
-                mq = mq.gte("price_inr", 150).lte("price_inr", 400);
-              else if (priceFilter === "400plus") mq = mq.gt("price_inr", 400);
-              return mq.limit(2000);
-            })()
-          : Promise.resolve({ data: null }),
-        needsLogFilter
-          ? supabase
-              .from("food_entries")
-              .select("place_id")
-              .limit(2000)
-          : Promise.resolve({ data: null }),
-      ]);
-
-      let idSet: Set<string> | null = null;
-      if (needsMenuFilter) {
-        idSet = new Set((menuPlaceRes.data ?? []).map((r) => r.place_id));
-      }
-      if (needsLogFilter) {
-        const logIds = new Set((logPlaceRes.data ?? []).map((r) => r.place_id));
-        idSet = idSet
-          ? new Set(Array.from(idSet).filter((id) => logIds.has(id)))
-          : logIds;
-      }
-      restrictedPlaceIds = idSet ? Array.from(idSet) : [];
-    }
-
-    const usePopularOrder =
-      shouldLoadSpots &&
-      (sortMode === "popular" || sortMode === "rating") &&
-      restrictedPlaceIds === null;
-
-    const [placesRes, peopleRes] = await Promise.all([
+    const [rpcRes, peopleRes] = await Promise.all([
       shouldLoadSpots
-        ? (() => {
-            if (restrictedPlaceIds !== null && restrictedPlaceIds.length === 0) {
-              return Promise.resolve({ data: [], count: 0 });
-            }
-            let q = supabase
-              .from("places")
-              .select("id, name, area, city, cuisine", { count: "exact" });
-            if (activeCity !== "All") {
-              q = q.ilike("city", activeCity);
-            }
-            if (cuisineFilter) {
-              q = q.ilike("cuisine", `%${cuisineFilter}%`);
-            }
-            if (restrictedPlaceIds !== null) {
-              q = q.in("id", restrictedPlaceIds.slice(0, 300));
-            }
-            if (sortMode === "recent") {
-              q = q.order("created_at", { ascending: false });
-            } else {
-              q = q
-                .order("city", { ascending: true })
-                .order("name", { ascending: true });
-            }
-            return usePopularOrder
-              ? q.limit(120)
-              : q.range(from, to);
-          })()
-        : Promise.resolve({ data: [], count: 0 }),
+        ? supabase.rpc("search_explore_places", {
+            p_query: undefined,
+            p_city: activeCity === "All" ? undefined : activeCity,
+            p_cuisine: cuisineFilter || undefined,
+            p_diet: dietFilter || undefined,
+            p_price: priceFilter || undefined,
+            p_has_menu: hasMenuOnly,
+            p_logged_only: loggedOnly,
+            p_sort: sortMode,
+            p_limit: SPOTS_PER_PAGE,
+            p_offset: from,
+          })
+        : Promise.resolve({ data: [] }),
       shouldLoadPeople
         ? supabase
             .from("profiles")
@@ -660,12 +601,24 @@ async function ExploreContent({ searchParams }: ExplorePageProps) {
         : Promise.resolve({ data: [] }),
     ]);
 
-    const totalSpots = placesRes.count ?? 0;
+    const rpcRows = rpcRes.data ?? [];
+    const totalSpots =
+      rpcRows.length > 0 ? Number(rpcRows[0].total_count) || 0 : 0;
     const totalPages = Math.max(1, Math.ceil(totalSpots / SPOTS_PER_PAGE));
-    const rawSpots = await aggregateSpots(supabase, placesRes.data ?? []);
-    const spots = usePopularOrder
-      ? sortSpots(rawSpots).slice(from, to + 1)
-      : sortSpots(rawSpots);
+    const spots: SpotCardData[] = rpcRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      area: row.area,
+      city: row.city,
+      cuisine: row.cuisine,
+      logCount: Number(row.log_count) || 0,
+      menuCount: Number(row.menu_count) || 0,
+      avgRating:
+        row.avg_rating !== null && row.avg_rating !== undefined
+          ? Number(row.avg_rating)
+          : null,
+      coverPhotoUrl: row.cover_photo_url ?? null,
+    }));
     const spotImageMap = assignUniqueImagesForPlaces(
       spots,
       new Map(
@@ -1245,6 +1198,25 @@ export default function ExplorePage({ searchParams }: ExplorePageProps) {
       <Suspense fallback={<ExploreSkeleton />}>
         <ExploreContent searchParams={searchParams} />
       </Suspense>
+
+      <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3.5 sm:flex-row sm:items-center">
+        <div className="space-y-0.5">
+          <p className="text-xs font-semibold text-foreground">
+            More restaurants &amp; full menus coming soon
+          </p>
+          <p className="text-xs text-muted">
+            Spotted a missing café, tiffin room, or street stall? Add it while
+            logging a dish or search OpenStreetMap above.
+          </p>
+        </div>
+        <Link
+          href="/log"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:border-accent hover:text-accent sm:min-h-8"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          Add a missing spot
+        </Link>
+      </div>
     </div>
   );
 }

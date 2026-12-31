@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { CuratorBadge } from "@/components/curator-badge";
 import { FollowButton } from "@/components/follow-button";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 import { getAuthSession } from "@/lib/auth";
 import { MAJOR_CITIES } from "@/lib/external-places";
 import { createClient } from "@/lib/supabase/server";
@@ -141,9 +142,10 @@ async function MembersContent({ searchParams }: MembersPageProps) {
         </button>
       </form>
 
-      <nav
-        aria-label="Filter members by city"
-        className="flex items-center gap-2 overflow-x-auto pb-1"
+      <HorizontalPillRail
+        as="nav"
+        ariaLabel="Filter members by city"
+        fadeSurface="background"
       >
         {["All", ...MAJOR_CITIES].map((city) => {
           const isActive = activeCity.toLowerCase() === city.toLowerCase();
@@ -166,7 +168,7 @@ async function MembersContent({ searchParams }: MembersPageProps) {
             </Link>
           );
         })}
-      </nav>
+      </HorizontalPillRail>
 
       {(profiles ?? []).length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface px-6 py-12 text-center">

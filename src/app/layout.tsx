@@ -41,9 +41,9 @@ export const metadata: Metadata = {
       "Track dishes you've eaten, explore menus across India, and share honest reviews with friends on Slateline.",
     images: [
       {
-        url: "/images/food/hyderabadi-biryani.webp",
+        url: "/images/brand/og-default.png",
         width: 1200,
-        height: 900,
+        height: 630,
         alt: "Slateline — Social Food Diary",
       },
     ],
@@ -53,7 +53,7 @@ export const metadata: Metadata = {
     title: "Slateline — Social Food Diary",
     description:
       "Track dishes you've eaten, explore menus across India, and share honest reviews with friends on Slateline.",
-    images: ["/images/food/hyderabadi-biryani.webp"],
+    images: ["/images/brand/og-default.png"],
   },
 };
 

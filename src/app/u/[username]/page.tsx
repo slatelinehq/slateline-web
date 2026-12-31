@@ -16,6 +16,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -23,6 +24,7 @@ import { CuratorBadge } from "@/components/curator-badge";
 import { EntryCard, type FoodFeedItem } from "@/components/entry-card";
 import { FollowButton } from "@/components/follow-button";
 import { FoodDiaryView } from "@/components/food-diary-view";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 import { StarDisplay } from "@/components/star-display";
 import {
   WishlistItemCard,
@@ -30,6 +32,7 @@ import {
 } from "@/components/wishlist-item-card";
 import { getAuthSession } from "@/lib/auth";
 import { assignUniqueImagesForDishes } from "@/lib/editorial-images";
+import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 
 type ProfileTab =
@@ -62,7 +65,7 @@ export async function generateMetadata({
   const { username } = await params;
   const normalized = decodeURIComponent(username).trim().toLowerCase();
 
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, username, display_name, bio, city")
@@ -179,6 +182,7 @@ function PersonListRow({
 }
 
 async function ProfileContent({ params, searchParams }: ProfilePageProps) {
+  await connection();
   const { username } = await params;
   const resolvedSearch = await searchParams;
   const rawTab = Array.isArray(resolvedSearch.tab)
@@ -728,9 +732,11 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
       )}
 
       {/* URL-synced profile tabs */}
-      <nav
-        aria-label="Profile sections"
-        className="flex items-center gap-2 overflow-x-auto border-b border-border pb-3"
+      <HorizontalPillRail
+        as="nav"
+        ariaLabel="Profile sections"
+        fadeSurface="background"
+        className="border-b border-border pb-3"
       >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -749,7 +755,7 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
             </Link>
           );
         })}
-      </nav>
+      </HorizontalPillRail>
 
       {activeTab === "dishes" ? (
         <div className="space-y-8">

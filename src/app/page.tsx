@@ -15,20 +15,24 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { CuratorBadge } from "@/components/curator-badge";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 import { LikeButton } from "@/components/like-button";
 import { StarDisplay } from "@/components/star-display";
 import { VegIndicator } from "@/components/veg-indicator";
 import { WishlistButton } from "@/components/wishlist-button";
 import { getAuthSession } from "@/lib/auth";
 import {
-  COMMUNITY_SHOWDOWNS,
-  CURATED_CITY_GUIDES,
+  getCommunityShowdowns,
+  getCuratedCityGuides,
 } from "@/lib/curated-guides";
 import {
   assignUniqueImagesForDishes,
   assignUniqueImagesForPlaces,
   type EditorialImage,
   getEditorialImageForDish,
+  isNonVegText,
+  isVegSafeEntry,
+  isVegSafePlace,
 } from "@/lib/editorial-images";
 import { MAJOR_CITIES } from "@/lib/external-places";
 import {
@@ -62,14 +66,17 @@ function cityMatchesEntry(entry: PublicFoodEntry, activeCity: string) {
   );
 }
 
-function createHomeUsedSrcs(includeHeroCollage = false): Set<string> {
+function createHomeUsedSrcs(
+  includeHeroCollage = false,
+  vegOnly = true
+): Set<string> {
   const used = new Set<string>();
-  for (const g of CURATED_CITY_GUIDES) used.add(g.imageSrc);
-  for (const s of COMMUNITY_SHOWDOWNS) used.add(s.imageSrc);
+  for (const g of getCuratedCityGuides({ vegOnly })) used.add(g.imageSrc);
+  for (const s of getCommunityShowdowns({ vegOnly })) used.add(s.imageSrc);
   if (includeHeroCollage) {
-    used.add("/images/food/tandoori-platter.webp");
     used.add("/images/food/masala-dosa.webp");
-    used.add("/images/food/bbq-grill-platter.webp");
+    used.add("/images/food/pav-bhaji.webp");
+    used.add("/images/food/fudge-sundae.webp");
   }
   return used;
 }
@@ -93,16 +100,13 @@ function PosterDishCard({
           : ""
       }${entry.is_revisit ? "&revisit=1" : ""}`
     : null;
+  const rawPhotoUrl = entry.food?.photo_url?.trim() ?? "";
+  const hasExplicitPhoto =
+    rawPhotoUrl.startsWith("https://") || rawPhotoUrl.startsWith("/images/food/");
   const fallback =
     assignedImage ?? getEditorialImageForDish(dishName, entry.food?.tags);
-  const imgSrc =
-    entry.food?.photo_url && entry.food.photo_url.startsWith("https://")
-      ? entry.food.photo_url
-      : fallback.src;
-  const imgAlt =
-    entry.food?.photo_url && entry.food.photo_url.startsWith("https://")
-      ? dishName
-      : fallback.alt;
+  const imgSrc = hasExplicitPhoto ? rawPhotoUrl : fallback.src;
+  const imgAlt = hasExplicitPhoto ? dishName : fallback.alt;
 
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-all hover:border-accent/50 hover:shadow-sm">
@@ -211,21 +215,24 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
   const activeCity = rawCity?.trim() || "All";
   const includeSelf = rawFeed === "me";
 
-  const [{ userId, profile }, allEntries, popularSpots] = await Promise.all([
+  const [{ userId, profile }, allEntries, rawPopularSpots] = await Promise.all([
     getAuthSession(),
-    getCachedPublicRecentEntries(48),
-    getCachedPublicPlacesByCity(activeCity, 6),
+    getCachedPublicRecentEntries(60),
+    getCachedPublicPlacesByCity(activeCity, 48),
   ]);
 
   const cityPills = ["All", ...MAJOR_CITIES];
 
   // =========================================================================
-  // LOGGED-OUT VIEW — STRICTLY PUBLIC DISCOVERY (ZERO FRIENDS SECTIONS)
+  // LOGGED-OUT VIEW — STRICTLY PUBLIC & VEGETARIAN DISCOVERY (ZERO FRIENDS)
   // =========================================================================
   if (!userId) {
-    const cityFilteredPublicEntries = allEntries.filter((e) =>
-      cityMatchesEntry(e, activeCity)
+    const cityFilteredPublicEntries = allEntries.filter(
+      (e) => cityMatchesEntry(e, activeCity) && isVegSafeEntry(e)
     );
+    const popularSpots = rawPopularSpots
+      .filter((spot) => isVegSafePlace(spot))
+      .slice(0, 6);
     const entryIds = cityFilteredPublicEntries.map((e) => e.id);
     const supabase = await createClient();
     const { data: entryLikes } =
@@ -255,7 +262,7 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
       })
       .slice(0, 6);
 
-    const usedSrcs = createHomeUsedSrcs(true);
+    const usedSrcs = createHomeUsedSrcs(true, true);
     const popularLogImages = assignUniqueImagesForDishes(
       popularLogs.map((entry) => ({
         id: entry.id,
@@ -263,12 +270,14 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
         photoUrl: entry.food?.photo_url,
         tags: entry.food?.tags,
       })),
-      usedSrcs
+      usedSrcs,
+      { vegOnly: true }
     );
     const popularSpotImages = assignUniqueImagesForPlaces(
       popularSpots,
       undefined,
-      usedSrcs
+      usedSrcs,
+      { vegOnly: true }
     );
 
     return (
@@ -281,8 +290,9 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
                   Track dishes you&apos;ve eaten. Save local spots you love.
                 </h1>
                 <p className="mx-auto max-w-xl text-sm leading-relaxed text-muted sm:text-base lg:mx-0">
-                  Discover what&apos;s worth ordering across 82 iconic
-                  restaurants and 1,000+ menu items in India.
+                  Discover what&apos;s worth ordering across Bengaluru,
+                  Hyderabad, Visakhapatnam, Tamil Nadu, and iconic cities across
+                  India.
                 </p>
               </div>
 
@@ -303,12 +313,12 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
               </div>
             </div>
 
-            {/* Asymmetric 3-photo editorial dish collage */}
+            {/* Asymmetric 3-photo editorial dish collage (strictly vegetarian) */}
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:grid-cols-2 lg:grid-rows-2">
               <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-surface-muted lg:row-span-2 lg:aspect-auto lg:min-h-[260px]">
                 <Image
-                  src="/images/food/tandoori-platter.webp"
-                  alt="Smoky charred barbecue chicken platter straight off the grill"
+                  src="/images/food/masala-dosa.webp"
+                  alt="Crispy golden rolled masala dosa on a banana leaf with sambar and chutney"
                   fill
                   priority
                   quality={82}
@@ -318,8 +328,8 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
               </div>
               <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-surface-muted lg:aspect-[16/10]">
                 <Image
-                  src="/images/food/masala-dosa.webp"
-                  alt="Crispy golden masala dosa with chutney and sambar"
+                  src="/images/food/pav-bhaji.webp"
+                  alt="Mumbai street-style buttered pav bhaji topped with cilantro and onions"
                   fill
                   quality={82}
                   sizes="(max-width: 1024px) 33vw, 220px"
@@ -328,8 +338,8 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
               </div>
               <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-surface-muted lg:aspect-[16/10]">
                 <Image
-                  src="/images/food/bbq-grill-platter.webp"
-                  alt="Sizzling charcoal grilled chicken platter"
+                  src="/images/food/fudge-sundae.webp"
+                  alt="Chocolate fudge brownie and ice cream sundae drizzled with chocolate sauce"
                   fill
                   quality={82}
                   sizes="(max-width: 1024px) 33vw, 220px"
@@ -339,9 +349,12 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
             </div>
           </div>
 
-          <nav
-            aria-label="Filter home by city"
-            className="mt-6 flex items-center justify-start gap-1.5 overflow-x-auto border-t border-border pt-5 sm:justify-center lg:justify-start"
+          <HorizontalPillRail
+            as="nav"
+            ariaLabel="Filter home by city"
+            fadeSurface="surface"
+            className="mt-6 border-t border-border pt-5"
+            innerClassName="gap-1.5 sm:justify-center lg:justify-start"
           >
             {cityPills.map((city) => {
               const isActive = activeCity.toLowerCase() === city.toLowerCase();
@@ -360,7 +373,7 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
                 </Link>
               );
             })}
-          </nav>
+          </HorizontalPillRail>
         </section>
 
         <section className="space-y-4">
@@ -498,6 +511,25 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
                 </div>
               );
             })}
+          </div>
+
+          <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3.5 sm:flex-row sm:items-center">
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold text-foreground">
+                More restaurants &amp; full menus coming soon
+              </p>
+              <p className="text-xs text-muted">
+                New spots across Bengaluru, Hyderabad, Visakhapatnam, Tamil
+                Nadu, and India are added continuously.
+              </p>
+            </div>
+            <Link
+              href="/log"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:border-accent hover:text-accent sm:min-h-8"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add a missing spot
+            </Link>
           </div>
         </section>
       </div>
@@ -642,9 +674,12 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
           </div>
         </div>
 
-        <nav
-          aria-label="Filter home by city"
-          className="flex items-center gap-1.5 overflow-x-auto border-t border-border pt-4 pb-1 sm:pb-0"
+        <HorizontalPillRail
+          as="nav"
+          ariaLabel="Filter home by city"
+          fadeSurface="surface"
+          className="border-t border-border pt-4"
+          innerClassName="gap-1.5"
         >
           {cityPills.map((city) => {
             const isActive = activeCity.toLowerCase() === city.toLowerCase();
@@ -663,7 +698,7 @@ async function HomePrimarySection({ searchParams }: HomePageProps) {
               </Link>
             );
           })}
-        </nav>
+        </HorizontalPillRail>
       </section>
 
       <section className="space-y-4">
@@ -922,6 +957,8 @@ async function HomePickedForYouSection() {
     places!inner ( id, name, area, city, cuisine )
   `;
 
+  const vegOnlyPicks = diet !== "non_veg";
+
   let localQuery = supabase
     .from("menu_items")
     .select(baseSelect)
@@ -929,8 +966,8 @@ async function HomePickedForYouSection() {
     .order("is_signature", { ascending: false })
     .order("name", { ascending: true })
     .limit(18);
-  if (diet === "veg") localQuery = localQuery.eq("is_veg", true);
-  else if (diet === "non_veg") localQuery = localQuery.eq("is_veg", false);
+  if (vegOnlyPicks) localQuery = localQuery.eq("is_veg", true);
+  else localQuery = localQuery.eq("is_veg", false);
 
   const [localRes, wishlistRes] = await Promise.all([
     localQuery,
@@ -976,9 +1013,8 @@ async function HomePickedForYouSection() {
       .select(baseSelect)
       .eq("is_signature", true)
       .limit(24);
-    if (diet === "veg") fallbackQuery = fallbackQuery.eq("is_veg", true);
-    else if (diet === "non_veg")
-      fallbackQuery = fallbackQuery.eq("is_veg", false);
+    if (vegOnlyPicks) fallbackQuery = fallbackQuery.eq("is_veg", true);
+    else fallbackQuery = fallbackQuery.eq("is_veg", false);
 
     const { data: fallbackRows } = await fallbackQuery;
     const seen = new Set(candidates.map((c) => c.id));
@@ -992,23 +1028,24 @@ async function HomePickedForYouSection() {
     }
   }
 
-  // Strictly enforce Veg safety filter before rendering
-  const safePicks =
-    diet === "veg"
-      ? candidates.filter((item) => item.is_veg === true).slice(0, 6)
-      : candidates.slice(0, 6);
+  // Strictly enforce Veg safety filter on default ('veg' and 'all') home views
+  const safePicks = vegOnlyPicks
+    ? candidates.filter((item) => item.is_veg === true).slice(0, 6)
+    : candidates.slice(0, 6);
 
   if (safePicks.length === 0) return null;
 
   // Reserve static home images + extra pool slots so picks stay visually unique
-  const usedSrcs = createHomeUsedSrcs(false);
+  const usedSrcs = createHomeUsedSrcs(false, vegOnlyPicks);
   const pickImages = assignUniqueImagesForDishes(
     safePicks.map((item) => ({
       id: item.id,
       dishName: item.name,
       cuisine: item.places?.cuisine ?? item.category,
+      isVeg: vegOnlyPicks ? true : item.is_veg,
     })),
-    usedSrcs
+    usedSrcs,
+    { vegOnly: vegOnlyPicks }
   );
 
   const wishMap = new Map<string, string>();
@@ -1159,15 +1196,19 @@ async function HomePopularReviewsSection({ searchParams }: HomePageProps) {
   const rawCity = Array.isArray(resolved.city) ? resolved.city[0] : resolved.city;
   const activeCity = rawCity?.trim() || "All";
 
-  const [{ userId }, allEntries] = await Promise.all([
+  const [{ userId, profile }, allEntries] = await Promise.all([
     getAuthSession(),
-    getCachedPublicRecentEntries(48),
+    getCachedPublicRecentEntries(60),
   ]);
+
+  const vegSafePublicDiscovery =
+    !userId || profile?.diet_preference !== "non_veg";
 
   const reviewedEntries = allEntries.filter(
     (e) =>
       cityMatchesEntry(e, activeCity) &&
-      Boolean(e.review && e.review.trim().length > 0)
+      Boolean(e.review && e.review.trim().length > 0) &&
+      (!vegSafePublicDiscovery || isVegSafeEntry(e))
   );
   const entryIds = reviewedEntries.map((e) => e.id);
 
@@ -1368,12 +1409,19 @@ async function HomePopularReviewsSection({ searchParams }: HomePageProps) {
  * Independent below-the-fold stream: Popular lists & curated city guides
  */
 async function HomePopularListsSection() {
-  const [{ userId }, rawLists] = await Promise.all([
+  const [{ userId, profile }, rawLists] = await Promise.all([
     getAuthSession(),
-    getCachedPublicLists(6),
+    getCachedPublicLists(24),
   ]);
 
-  const listIds = rawLists.map((l) => l.id);
+  const vegSafePublicDiscovery =
+    !userId || profile?.diet_preference !== "non_veg";
+
+  const eligibleLists = vegSafePublicDiscovery
+    ? rawLists.filter((l) => !isNonVegText(l.title))
+    : rawLists;
+
+  const listIds = eligibleLists.map((l) => l.id);
   const supabase = await createClient();
   const { data: listLikesRows } =
     listIds.length > 0
@@ -1390,7 +1438,7 @@ async function HomePopularListsSection() {
     if (userId && row.user_id === userId) viewerLikedLists.add(row.list_id);
   }
 
-  const popularLists = rawLists
+  const popularLists = eligibleLists
     .map((l) => ({
       ...l,
       likeCount: listLikeCounts.get(l.id) ?? 0,
@@ -1398,6 +1446,10 @@ async function HomePopularListsSection() {
     }))
     .sort((a, b) => b.likeCount - a.likeCount)
     .slice(0, 3);
+
+  const curatedGuides = getCuratedCityGuides({
+    vegOnly: vegSafePublicDiscovery,
+  });
 
   return (
     <section className="space-y-4">
@@ -1468,7 +1520,7 @@ async function HomePopularListsSection() {
           </article>
         ))}
 
-        {CURATED_CITY_GUIDES.slice(
+        {curatedGuides.slice(
           0,
           Math.max(0, 3 - popularLists.length) || 3
         ).map((guide) => (
@@ -1518,7 +1570,14 @@ async function HomePopularListsSection() {
 /**
  * Static zero-query section: Community Showdowns
  */
-function HomeShowdownsSection() {
+async function HomeShowdownsSection() {
+  const { userId, profile } = await getAuthSession();
+  const vegSafePublicDiscovery =
+    !userId || profile?.diet_preference !== "non_veg";
+  const showdowns = getCommunityShowdowns({
+    vegOnly: vegSafePublicDiscovery,
+  }).slice(0, 3);
+
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
@@ -1535,7 +1594,7 @@ function HomeShowdownsSection() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        {COMMUNITY_SHOWDOWNS.map((item) => (
+        {showdowns.map((item) => (
           <Link
             key={item.id}
             href={item.href}
@@ -1656,7 +1715,9 @@ export default function HomePage({ searchParams }: HomePageProps) {
         <HomePopularListsSection />
       </Suspense>
 
-      <HomeShowdownsSection />
+      <Suspense fallback={null}>
+        <HomeShowdownsSection />
+      </Suspense>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { VegIndicator } from "@/components/veg-indicator";
@@ -213,6 +214,16 @@ export function LoginForm() {
       }`}
     >
       <div className="space-y-1.5">
+        <div className="mb-1 inline-flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-foreground">
+          <Image
+            src="/images/brand/logo-mark.png"
+            alt=""
+            width={28}
+            height={28}
+            className="h-7 w-7 shrink-0 rounded-md object-contain"
+          />
+          <span>Slateline</span>
+        </div>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           {mode === "signin" ? "Sign in to Slateline" : "Create your account"}
         </h1>

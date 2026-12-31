@@ -211,6 +211,16 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Hide native horizontal/vertical scrollbars while keeping swipe, trackpad & keyboard scrolling */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Flat Leaflet map styling: keep panes strictly beneath sticky glossy navbar */
 .slateline-leaflet {
   position: relative;

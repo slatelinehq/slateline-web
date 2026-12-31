@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -12,6 +13,7 @@ import { LikeButton } from "@/components/like-button";
 import { StarDisplay } from "@/components/star-display";
 import { getAuthSession } from "@/lib/auth";
 import { getEditorialImageForDish } from "@/lib/editorial-images";
+import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { formatInr, formatLoggedDate } from "@/lib/validators";
 
@@ -26,7 +28,7 @@ export async function generateMetadata({
   const normalizedUser = decodeURIComponent(username).trim().toLowerCase();
   const normalizedSlug = decodeURIComponent(slug).trim().toLowerCase();
 
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, username")
@@ -101,6 +103,7 @@ export async function generateMetadata({
 }
 
 async function PublicListContent({ params }: ListPageProps) {
+  await connection();
   const { username, slug } = await params;
   const normalizedUser = decodeURIComponent(username).trim().toLowerCase();
   const normalizedSlug = decodeURIComponent(slug).trim().toLowerCase();

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { HorizontalPillRail } from "@/components/horizontal-pill-rail";
 import {
   WishlistItemCard,
   type WishlistDisplayItem,
@@ -138,9 +139,11 @@ async function WishlistContent({ searchParams }: WishlistPageProps) {
         </div>
 
         {cities.length > 1 && (
-          <nav
-            aria-label="Filter wishlist by city"
-            className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0"
+          <HorizontalPillRail
+            as="nav"
+            ariaLabel="Filter wishlist by city"
+            fadeSurface="background"
+            innerClassName="gap-1.5"
           >
             {cities.map((city) => {
               const isActive = activeCity.toLowerCase() === city.toLowerCase();
@@ -159,7 +162,7 @@ async function WishlistContent({ searchParams }: WishlistPageProps) {
                 </Link>
               );
             })}
-          </nav>
+          </HorizontalPillRail>
         )}
       </div>
 
