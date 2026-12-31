@@ -33,13 +33,12 @@ async function MembersContent({ searchParams }: MembersPageProps) {
   const activeCity = rawCity?.trim() || "All";
 
   const supabase = await createClient();
-  const { userId } = await getAuthSession();
 
   let profileQuery = supabase
     .from("profiles")
     .select("id, username, display_name, bio, city, avatar_url, curator_badge")
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(36);
 
   if (sanitized) {
     profileQuery = profileQuery.or(
@@ -50,39 +49,44 @@ async function MembersContent({ searchParams }: MembersPageProps) {
     profileQuery = profileQuery.ilike("city", activeCity);
   }
 
-  const [{ data: profiles }, viewerFollowsRes, viewerFollowersRes] =
+  const [{ userId }, { data: profiles }] = await Promise.all([
+    getAuthSession(),
+    profileQuery,
+  ]);
+
+  const memberIds = (profiles ?? []).map((p) => p.id);
+  const [viewerFollowsRes, viewerFollowersRes, entriesRes, followersRes] =
     await Promise.all([
-      profileQuery,
       userId
         ? supabase
             .from("follows")
             .select("following_id")
             .eq("follower_id", userId)
+            .limit(200)
         : Promise.resolve({ data: [] }),
       userId
         ? supabase
             .from("follows")
             .select("follower_id")
             .eq("following_id", userId)
+            .limit(200)
+        : Promise.resolve({ data: [] }),
+      memberIds.length > 0
+        ? supabase
+            .from("entries")
+            .select("user_id")
+            .eq("mode", "food")
+            .in("user_id", memberIds)
+            .limit(500)
+        : Promise.resolve({ data: [] }),
+      memberIds.length > 0
+        ? supabase
+            .from("follows")
+            .select("following_id")
+            .in("following_id", memberIds)
+            .limit(500)
         : Promise.resolve({ data: [] }),
     ]);
-
-  const memberIds = (profiles ?? []).map((p) => p.id);
-  const [entriesRes, followersRes] = await Promise.all([
-    memberIds.length > 0
-      ? supabase
-          .from("entries")
-          .select("user_id")
-          .eq("mode", "food")
-          .in("user_id", memberIds)
-      : Promise.resolve({ data: [] }),
-    memberIds.length > 0
-      ? supabase
-          .from("follows")
-          .select("following_id")
-          .in("following_id", memberIds)
-      : Promise.resolve({ data: [] }),
-  ]);
 
   const dishCounts = new Map<string, number>();
   for (const r of entriesRes.data ?? []) {

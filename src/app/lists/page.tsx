@@ -7,6 +7,7 @@ import { CuratorBadge } from "@/components/curator-badge";
 import { LikeButton } from "@/components/like-button";
 import { getAuthSession } from "@/lib/auth";
 import { CURATED_CITY_GUIDES } from "@/lib/curated-guides";
+import { getCachedPublicLists } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -16,26 +17,13 @@ export const metadata: Metadata = {
 };
 
 async function ListsContent() {
+  const [{ userId }, rawLists] = await Promise.all([
+    getAuthSession(),
+    getCachedPublicLists(36),
+  ]);
+
   const supabase = await createClient();
-  const { userId } = await getAuthSession();
-
-  const { data: listRows } = await supabase
-    .from("lists")
-    .select(
-      `
-      id,
-      title,
-      slug,
-      created_at,
-      profiles!lists_user_id_fkey ( username, display_name, avatar_url, curator_badge ),
-      list_items ( id )
-    `
-    )
-    .eq("mode", "food")
-    .order("created_at", { ascending: false })
-    .limit(50);
-
-  const listIds = (listRows ?? []).map((l) => l.id);
+  const listIds = rawLists.map((l) => l.id);
   const { data: likesData } =
     listIds.length > 0
       ? await supabase
@@ -51,26 +39,12 @@ async function ListsContent() {
     if (userId && row.user_id === userId) likedSet.add(row.list_id);
   }
 
-  const lists = (listRows ?? [])
-    .map((l) => {
-      const p = Array.isArray(l.profiles) ? l.profiles[0] : l.profiles;
-      return {
-        id: l.id,
-        title: l.title,
-        slug: l.slug,
-        itemCount: Array.isArray(l.list_items) ? l.list_items.length : 0,
-        likeCount: likeCounts.get(l.id) ?? 0,
-        liked: likedSet.has(l.id),
-        author: p
-          ? {
-              username: p.username,
-              display_name: p.display_name,
-              avatar_url: p.avatar_url,
-              curator_badge: p.curator_badge,
-            }
-          : null,
-      };
-    })
+  const lists = rawLists
+    .map((l) => ({
+      ...l,
+      likeCount: likeCounts.get(l.id) ?? 0,
+      liked: likedSet.has(l.id),
+    }))
     .sort((a, b) => b.likeCount - a.likeCount);
 
   return (

@@ -106,13 +106,15 @@ async function SpotContent({ params, searchParams }: SpotPageProps) {
           )
         `
         )
-        .eq("place_id", place.id),
+        .eq("place_id", place.id)
+        .limit(100),
       supabase
         .from("menu_items")
         .select("id, name, category, price_inr, is_veg, is_signature")
         .eq("place_id", place.id)
         .order("is_signature", { ascending: false })
-        .order("name", { ascending: true }),
+        .order("name", { ascending: true })
+        .limit(200),
       userId
         ? supabase
             .from("wishlist_items")

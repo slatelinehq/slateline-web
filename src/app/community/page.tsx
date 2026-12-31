@@ -4,10 +4,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { CuratorBadge } from "@/components/curator-badge";
-import { EntryCard, type FoodFeedItem } from "@/components/entry-card";
+import { EntryCard } from "@/components/entry-card";
 import { FollowButton } from "@/components/follow-button";
 import { getAuthSession } from "@/lib/auth";
 import { MAJOR_CITIES } from "@/lib/external-places";
+import {
+  getCachedCityDirectory,
+  getCachedPublicRecentEntries,
+} from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -31,115 +35,42 @@ async function CommunityContent({ searchParams }: CommunityPageProps) {
   const sortMode = rawSort === "popular" ? "popular" : "recent";
 
   const supabase = await createClient();
-  const { userId } = await getAuthSession();
+  const [{ userId }, allItems, cityDir, membersRes] = await Promise.all([
+    getAuthSession(),
+    getCachedPublicRecentEntries(36),
+    getCachedCityDirectory(),
+    supabase
+      .from("profiles")
+      .select("id, username, display_name, city, avatar_url, curator_badge")
+      .order("created_at", { ascending: false })
+      .limit(6),
+  ]);
 
-  const [entriesRes, membersRes, placesRes, viewerFollowsRes] =
-    await Promise.all([
-      supabase
-        .from("entries")
-        .select(
-          `
-          id,
-          user_id,
-          rating,
-          review,
-          logged_date,
-          created_at,
-          profiles!entries_user_id_fkey ( username, display_name, avatar_url, curator_badge ),
-          food_entries (
-            dish_name,
-            price_inr,
-            photo_url,
-            tags,
-            places ( id, name, area, city )
-          )
-        `
-        )
-        .eq("mode", "food")
-        .order("logged_date", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(50),
-      supabase
-        .from("profiles")
-        .select("id, username, display_name, city, avatar_url, curator_badge")
-        .order("created_at", { ascending: false })
-        .limit(6),
-      supabase.from("places").select("city").limit(500),
-      userId
-        ? supabase
-            .from("follows")
-            .select("following_id")
-            .eq("follower_id", userId)
-        : Promise.resolve({ data: [] }),
-    ]);
+  const entryIds = allItems.map((i) => i.id);
+  const [viewerFollowsRes, likesRes] = await Promise.all([
+    userId
+      ? supabase
+          .from("follows")
+          .select("following_id")
+          .eq("follower_id", userId)
+          .limit(200)
+      : Promise.resolve({ data: [] }),
+    entryIds.length > 0
+      ? supabase
+          .from("entry_likes")
+          .select("entry_id, user_id")
+          .in("entry_id", entryIds)
+      : Promise.resolve({ data: [] }),
+  ]);
 
   const viewerFollowingSet = new Set(
     (viewerFollowsRes.data ?? []).map((r) => r.following_id)
   );
-
-  const cityCounts = new Map<string, number>();
-  for (const row of placesRes.data ?? []) {
-    const c = row.city?.trim();
-    if (c) cityCounts.set(c, (cityCounts.get(c) ?? 0) + 1);
-  }
-
-  const allItems: FoodFeedItem[] = (entriesRes.data ?? []).map((row) => {
-    const p = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-    const food = Array.isArray(row.food_entries)
-      ? row.food_entries[0]
-      : row.food_entries;
-    const place = food
-      ? Array.isArray(food.places)
-        ? food.places[0]
-        : food.places
-      : null;
-
-    return {
-      id: row.id,
-      user_id: row.user_id,
-      rating: row.rating,
-      review: row.review,
-      logged_date: row.logged_date,
-      created_at: row.created_at,
-      profile: p
-        ? {
-            username: p.username,
-            display_name: p.display_name,
-            avatar_url: p.avatar_url,
-            curator_badge: p.curator_badge,
-          }
-        : null,
-      food: food
-        ? {
-            dish_name: food.dish_name,
-            price_inr: food.price_inr,
-            photo_url: food.photo_url,
-            tags: food.tags,
-            place: place
-              ? {
-                  id: place.id,
-                  name: place.name,
-                  area: place.area,
-                  city: place.city,
-                }
-              : null,
-          }
-        : null,
-    };
-  });
-
-  const entryIds = allItems.map((i) => i.id);
-  const { data: likesData } =
-    entryIds.length > 0
-      ? await supabase
-          .from("entry_likes")
-          .select("entry_id, user_id")
-          .in("entry_id", entryIds)
-      : { data: [] };
+  const cityCounts = new Map<string, number>(Object.entries(cityDir.cityCounts));
 
   const likeCounts = new Map<string, number>();
   const likedSet = new Set<string>();
-  for (const row of likesData ?? []) {
+  for (const row of likesRes.data ?? []) {
     likeCounts.set(row.entry_id, (likeCounts.get(row.entry_id) ?? 0) + 1);
     if (userId && row.user_id === userId) likedSet.add(row.entry_id);
   }

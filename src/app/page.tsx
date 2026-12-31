@@ -25,6 +25,12 @@ import {
   CURATED_CITY_GUIDES,
 } from "@/lib/curated-guides";
 import { MAJOR_CITIES } from "@/lib/external-places";
+import {
+  getCachedPublicLists,
+  getCachedPublicPlacesByCity,
+  getCachedPublicRecentEntries,
+  type PublicFoodEntry,
+} from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
 import { formatInr } from "@/lib/validators";
 
@@ -35,32 +41,6 @@ type HomePageProps = {
   }>;
 };
 
-type NormalizedEntry = {
-  id: string;
-  user_id: string;
-  rating: number | null;
-  review: string | null;
-  logged_date: string;
-  created_at: string;
-  profile: {
-    username: string;
-    display_name: string | null;
-    avatar_url: string | null;
-    curator_badge: string | null;
-  } | null;
-  food: {
-    dish_name: string;
-    price_inr: number | null;
-    photo_url: string | null;
-    place: {
-      id: string;
-      name: string;
-      area: string | null;
-      city: string;
-    } | null;
-  } | null;
-};
-
 function buildCityHref(city: string, feed?: "friends" | "me") {
   const params = new URLSearchParams();
   if (feed === "me") params.set("feed", "me");
@@ -69,100 +49,18 @@ function buildCityHref(city: string, feed?: "friends" | "me") {
   return qs ? `/?${qs}` : "/";
 }
 
-function normalizeEntries(
-  rawRows: Array<{
-    id: string;
-    user_id: string;
-    rating: number | null;
-    review: string | null;
-    logged_date: string;
-    created_at: string;
-    profiles:
-      | {
-          username: string;
-          display_name: string | null;
-          avatar_url: string | null;
-          curator_badge: string | null;
-        }
-      | Array<{
-          username: string;
-          display_name: string | null;
-          avatar_url: string | null;
-          curator_badge: string | null;
-        }>
-      | null;
-    food_entries:
-      | {
-          dish_name: string;
-          price_inr: number | null;
-          photo_url: string | null;
-          places:
-            | { id: string; name: string; area: string | null; city: string }
-            | Array<{ id: string; name: string; area: string | null; city: string }>
-            | null;
-        }
-      | Array<{
-          dish_name: string;
-          price_inr: number | null;
-          photo_url: string | null;
-          places:
-            | { id: string; name: string; area: string | null; city: string }
-            | Array<{ id: string; name: string; area: string | null; city: string }>
-            | null;
-        }>
-      | null;
-  }>
-): NormalizedEntry[] {
-  return rawRows.map((row) => {
-    const p = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-    const food = Array.isArray(row.food_entries)
-      ? row.food_entries[0]
-      : row.food_entries;
-    const place = food
-      ? Array.isArray(food.places)
-        ? food.places[0]
-        : food.places
-      : null;
-
-    return {
-      id: row.id,
-      user_id: row.user_id,
-      rating: row.rating,
-      review: row.review,
-      logged_date: row.logged_date,
-      created_at: row.created_at,
-      profile: p
-        ? {
-            username: p.username,
-            display_name: p.display_name,
-            avatar_url: p.avatar_url,
-            curator_badge: p.curator_badge,
-          }
-        : null,
-      food: food
-        ? {
-            dish_name: food.dish_name,
-            price_inr: food.price_inr,
-            photo_url: food.photo_url,
-            place: place
-              ? {
-                  id: place.id,
-                  name: place.name,
-                  area: place.area,
-                  city: place.city,
-                }
-              : null,
-          }
-        : null,
-    };
-  });
+function cityMatchesEntry(entry: PublicFoodEntry, activeCity: string) {
+  return (
+    activeCity === "All" ||
+    entry.food?.place?.city?.toLowerCase() === activeCity.toLowerCase()
+  );
 }
 
 function PosterDishCard({
   entry,
   isMutualFriend = false,
 }: {
-  entry: NormalizedEntry;
+  entry: PublicFoodEntry;
   isMutualFriend?: boolean;
 }) {
   const dishName = entry.food?.dish_name ?? "Dish";
@@ -256,480 +154,51 @@ function PosterDishCard({
   );
 }
 
-async function PublicDiscoverySections({
-  popularReviews,
-  popularLists,
-  entryLikeCounts,
-  viewerLikedEntries,
-  userId,
-  dishWishlistMap,
-}: {
-  popularReviews: NormalizedEntry[];
-  popularLists: Array<{
-    id: string;
-    title: string;
-    slug: string;
-    itemCount: number;
-    likeCount: number;
-    liked: boolean;
-    author: {
-      username: string;
-      display_name: string | null;
-      avatar_url: string | null;
-      curator_badge: string | null;
-    } | null;
-  }>;
-  entryLikeCounts: Map<string, number>;
-  viewerLikedEntries: Set<string>;
-  userId: string | null;
-  dishWishlistMap: Map<string, string>;
-}) {
-  return (
-    <>
-      {/* Popular Reviews This Week */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-            Popular reviews this week
-          </h2>
-          <Link
-            href="/community?sort=popular"
-            className="text-xs font-medium text-muted hover:text-foreground"
-          >
-            More
-          </Link>
-        </div>
-
-        {popularReviews.length === 0 ? (
-          <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-border bg-surface p-6 text-center sm:flex-row sm:text-left">
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-foreground">
-                Be the first to write a dish review
-              </p>
-              <p className="text-xs text-muted">
-                Log what you ordered, rate it in half-stars, and help diners
-                skip the duds.
-              </p>
-            </div>
-            <Link
-              href="/log"
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-medium text-accent-fg hover:bg-accent-hover sm:min-h-9"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Write a review
-            </Link>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {popularReviews.map((entry) => {
-              const place = entry.food?.place;
-              const wishKey = place
-                ? `${place.id}::${(entry.food?.dish_name ?? "").trim().toLowerCase()}`
-                : "";
-              return (
-                <article
-                  key={`rev-${entry.id}`}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4 sm:p-5"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="truncate font-display text-base font-semibold text-foreground">
-                          {entry.food?.dish_name}
-                        </h3>
-                        {place && (
-                          <Link
-                            href={`/spot/${place.id}`}
-                            className="truncate text-xs text-muted hover:text-accent"
-                          >
-                            {place.name} · {place.city}
-                          </Link>
-                        )}
-                      </div>
-                      {entry.rating !== null && (
-                        <StarDisplay
-                          rating={Number(entry.rating)}
-                          size="sm"
-                          idPrefix={`home-rev-${entry.id}`}
-                        />
-                      )}
-                    </div>
-
-                    <p className="line-clamp-4 break-words text-sm leading-relaxed text-foreground/90">
-                      {entry.review}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
-                    {entry.profile && (
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <Link
-                          href={`/u/${entry.profile.username}`}
-                          className="inline-flex min-w-0 items-center gap-2 text-xs text-muted hover:text-foreground"
-                        >
-                          <Avatar
-                            src={entry.profile.avatar_url}
-                            name={
-                              entry.profile.display_name || entry.profile.username
-                            }
-                            size="xs"
-                          />
-                          <span className="truncate font-medium text-foreground">
-                            {entry.profile.display_name || entry.profile.username}
-                          </span>
-                        </Link>
-                        <CuratorBadge
-                          badge={entry.profile.curator_badge}
-                          compact
-                        />
-                      </div>
-                    )}
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <LikeButton
-                        targetType="entry"
-                        targetId={entry.id}
-                        initialCount={entryLikeCounts.get(entry.id) ?? 0}
-                        initialLiked={viewerLikedEntries.has(entry.id)}
-                        currentUserId={userId}
-                        redirectPath="/"
-                      />
-                      {place && entry.user_id !== userId && (
-                        <WishlistButton
-                          placeId={place.id}
-                          dishName={entry.food?.dish_name ?? null}
-                          priceInr={entry.food?.price_inr ?? null}
-                          initialWishlistId={
-                            dishWishlistMap.get(wishKey) ?? null
-                          }
-                          currentUserId={userId}
-                          redirectPath="/"
-                          variant="compact"
-                        />
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Popular Lists & Curated City Guides */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-            Popular lists &amp; curated city guides
-          </h2>
-          <Link
-            href="/lists"
-            className="text-xs font-medium text-muted hover:text-foreground"
-          >
-            More
-          </Link>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          {popularLists.map((list) => (
-            <article
-              key={list.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4"
-            >
-              <Link
-                href={
-                  list.author
-                    ? `/u/${list.author.username}/list/${list.slug}`
-                    : "/lists"
-                }
-                className="space-y-1.5"
-              >
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-accent-soft-fg">
-                  <ListOrdered className="h-3 w-3" aria-hidden="true" />
-                  Ranked List
-                </span>
-                <h3 className="break-words text-sm font-semibold text-foreground hover:text-accent">
-                  {list.title}
-                </h3>
-                <p className="text-xs text-muted">
-                  {list.itemCount} {list.itemCount === 1 ? "dish" : "dishes"}
-                </p>
-              </Link>
-
-              <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
-                {list.author && (
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <Link
-                      href={`/u/${list.author.username}`}
-                      className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted hover:text-foreground"
-                    >
-                      <Avatar
-                        src={list.author.avatar_url}
-                        name={list.author.display_name || list.author.username}
-                        size="xs"
-                      />
-                      <span className="truncate">@{list.author.username}</span>
-                    </Link>
-                    <CuratorBadge badge={list.author.curator_badge} compact />
-                  </div>
-                )}
-                <LikeButton
-                  targetType="list"
-                  targetId={list.id}
-                  initialCount={list.likeCount}
-                  initialLiked={list.liked}
-                  currentUserId={userId}
-                  redirectPath="/"
-                />
-              </div>
-            </article>
-          ))}
-
-          {CURATED_CITY_GUIDES.slice(
-            0,
-            Math.max(0, 3 - popularLists.length) || 3
-          ).map((guide) => (
-            <Link
-              key={guide.id}
-              href={guide.href}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong"
-            >
-              <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-accent-soft-fg">
-                  <Sparkles className="h-3 w-3" aria-hidden="true" />
-                  Curated · {guide.cityLabel}
-                </span>
-                <h3 className="text-sm font-semibold text-foreground">
-                  {guide.title}
-                </h3>
-                <p className="text-xs leading-relaxed text-muted">
-                  {guide.subtitle}
-                </p>
-              </div>
-              <p className="truncate text-[11px] text-muted">
-                {guide.spotsHint.join(" · ")}
-              </p>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* Community Showdowns */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-          <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wider text-muted">
-            <Flame className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-            Community showdowns
-          </h2>
-          <Link
-            href="/explore"
-            className="text-xs font-medium text-muted hover:text-foreground"
-          >
-            Explore all
-          </Link>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          {COMMUNITY_SHOWDOWNS.map((item) => (
-            <Link
-              key={item.id}
-              href={item.href}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-5 transition-colors hover:border-border-strong"
-            >
-              <div className="space-y-1.5">
-                <span className="inline-block rounded-full border border-border bg-surface-muted px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                  {item.tag}
-                </span>
-                <h3 className="text-base font-semibold tracking-tight text-foreground">
-                  {item.title}
-                </h3>
-                <p className="text-xs leading-relaxed text-muted">
-                  {item.description}
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
-                {item.ctaLabel}
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-    </>
-  );
-}
-
-async function HomeContent({ searchParams }: HomePageProps) {
+/**
+ * Primary above-the-fold stream: Hero + City filter +
+ * - Logged out: strictly public discovery (ZERO friends sections)
+ * - Logged in: New from friends + Popular with friends + Want to Try preview
+ */
+async function HomePrimarySection({ searchParams }: HomePageProps) {
   const resolved = await searchParams;
   const rawCity = Array.isArray(resolved.city) ? resolved.city[0] : resolved.city;
   const rawFeed = Array.isArray(resolved.feed) ? resolved.feed[0] : resolved.feed;
   const activeCity = rawCity?.trim() || "All";
   const includeSelf = rawFeed === "me";
 
-  const supabase = await createClient();
-  const { userId, profile } = await getAuthSession();
-
-  // Shared public data queries
-  const [entriesRes, placesRes, listsRes] = await Promise.all([
-    supabase
-      .from("entries")
-      .select(
-        `
-        id,
-        user_id,
-        rating,
-        review,
-        logged_date,
-        created_at,
-        profiles!entries_user_id_fkey ( username, display_name, avatar_url, curator_badge ),
-        food_entries (
-          dish_name,
-          price_inr,
-          photo_url,
-          places ( id, name, area, city )
-        )
-      `
-      )
-      .eq("mode", "food")
-      .order("logged_date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(48),
-    (() => {
-      let q = supabase
-        .from("places")
-        .select("id, name, area, city, cuisine")
-        .order("city", { ascending: true })
-        .order("name", { ascending: true })
-        .limit(12);
-      if (activeCity !== "All") q = q.ilike("city", activeCity);
-      return q;
-    })(),
-    supabase
-      .from("lists")
-      .select(
-        `
-        id,
-        title,
-        slug,
-        user_id,
-        created_at,
-        profiles!lists_user_id_fkey ( username, display_name, avatar_url, curator_badge ),
-        list_items ( id )
-      `
-      )
-      .eq("mode", "food")
-      .order("created_at", { ascending: false })
-      .limit(6),
+  const [{ userId, profile }, allEntries, popularSpots] = await Promise.all([
+    getAuthSession(),
+    getCachedPublicRecentEntries(48),
+    getCachedPublicPlacesByCity(activeCity, 6),
   ]);
 
-  const allEntries = normalizeEntries(entriesRes.data ?? []);
-  const entryIds = allEntries.map((e) => e.id);
-  const listIds = (listsRes.data ?? []).map((l) => l.id);
-
-  const [entryLikesRes, listLikesRes] = await Promise.all([
-    entryIds.length > 0
-      ? supabase
-          .from("entry_likes")
-          .select("entry_id, user_id")
-          .in("entry_id", entryIds)
-      : Promise.resolve({ data: [] }),
-    listIds.length > 0
-      ? supabase
-          .from("list_likes")
-          .select("list_id, user_id")
-          .in("list_id", listIds)
-      : Promise.resolve({ data: [] }),
-  ]);
-
-  const entryLikeCounts = new Map<string, number>();
-  const viewerLikedEntries = new Set<string>();
-  for (const row of entryLikesRes.data ?? []) {
-    entryLikeCounts.set(
-      row.entry_id,
-      (entryLikeCounts.get(row.entry_id) ?? 0) + 1
-    );
-    if (userId && row.user_id === userId) viewerLikedEntries.add(row.entry_id);
-  }
-
-  const listLikeCounts = new Map<string, number>();
-  const viewerLikedLists = new Set<string>();
-  for (const row of listLikesRes.data ?? []) {
-    listLikeCounts.set(row.list_id, (listLikeCounts.get(row.list_id) ?? 0) + 1);
-    if (userId && row.user_id === userId) viewerLikedLists.add(row.list_id);
-  }
-
-  const cityMatches = (entry: NormalizedEntry) =>
-    activeCity === "All" ||
-    entry.food?.place?.city?.toLowerCase() === activeCity.toLowerCase();
-
-  const cityFilteredPublicEntries = allEntries.filter(cityMatches);
-
-  // Prefer reviews from the last 14 days sorted by likes & recency; automatically
-  // fall back to top-liked / most-recent written reviews overall so seeded curator
-  // and community reviews always render cleanly.
-  const reviewedEntries = cityFilteredPublicEntries.filter((e) =>
-    Boolean(e.review && e.review.trim().length > 0)
-  );
-  const fourteenDaysAgo = new Date();
-  fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
-  const cutoffIso = fourteenDaysAgo.toISOString().slice(0, 10);
-
-  const byLikesThenRecency = (a: NormalizedEntry, b: NormalizedEntry) => {
-    const diff =
-      (entryLikeCounts.get(b.id) ?? 0) - (entryLikeCounts.get(a.id) ?? 0);
-    if (diff !== 0) return diff;
-    const dateDiff = b.logged_date.localeCompare(a.logged_date);
-    if (dateDiff !== 0) return dateDiff;
-    return b.created_at.localeCompare(a.created_at);
-  };
-
-  const recentWindowReviews = reviewedEntries
-    .filter((e) => e.logged_date >= cutoffIso)
-    .sort(byLikesThenRecency);
-
-  const popularReviews: NormalizedEntry[] = [...recentWindowReviews];
-  if (popularReviews.length < 4) {
-    const seenIds = new Set(popularReviews.map((r) => r.id));
-    const fallbackReviews = reviewedEntries
-      .filter((e) => !seenIds.has(e.id))
-      .sort(byLikesThenRecency);
-    for (const review of fallbackReviews) {
-      if (popularReviews.length >= 4) break;
-      popularReviews.push(review);
-    }
-  }
-  popularReviews.splice(4);
-
-  const popularLists = (listsRes.data ?? [])
-    .map((l) => {
-      const p = Array.isArray(l.profiles) ? l.profiles[0] : l.profiles;
-      return {
-        id: l.id,
-        title: l.title,
-        slug: l.slug,
-        itemCount: Array.isArray(l.list_items) ? l.list_items.length : 0,
-        likeCount: listLikeCounts.get(l.id) ?? 0,
-        liked: viewerLikedLists.has(l.id),
-        author: p
-          ? {
-              username: p.username,
-              display_name: p.display_name,
-              avatar_url: p.avatar_url,
-              curator_badge: p.curator_badge,
-            }
-          : null,
-      };
-    })
-    .sort((a, b) => b.likeCount - a.likeCount)
-    .slice(0, 3);
-
-  const popularSpots = (placesRes.data ?? []).slice(0, 6);
   const cityPills = ["All", ...MAJOR_CITIES];
 
   // =========================================================================
   // LOGGED-OUT VIEW — STRICTLY PUBLIC DISCOVERY (ZERO FRIENDS SECTIONS)
   // =========================================================================
   if (!userId) {
+    const cityFilteredPublicEntries = allEntries.filter((e) =>
+      cityMatchesEntry(e, activeCity)
+    );
+    const entryIds = cityFilteredPublicEntries.map((e) => e.id);
+    const supabase = await createClient();
+    const { data: entryLikes } =
+      entryIds.length > 0
+        ? await supabase
+            .from("entry_likes")
+            .select("entry_id")
+            .in("entry_id", entryIds)
+        : { data: [] };
+
+    const entryLikeCounts = new Map<string, number>();
+    for (const row of entryLikes ?? []) {
+      entryLikeCounts.set(
+        row.entry_id,
+        (entryLikeCounts.get(row.entry_id) ?? 0) + 1
+      );
+    }
+
     const popularLogs = [...cityFilteredPublicEntries]
       .sort((a, b) => {
         const likesDiff =
@@ -794,7 +263,6 @@ async function HomeContent({ searchParams }: HomePageProps) {
           </nav>
         </section>
 
-        {/* Popular Logs on Slateline (or Popular Spots to Explore if no logs) */}
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
@@ -844,7 +312,6 @@ async function HomeContent({ searchParams }: HomePageProps) {
           )}
         </section>
 
-        {/* Popular Spots Across India */}
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
@@ -895,32 +362,26 @@ async function HomeContent({ searchParams }: HomePageProps) {
             ))}
           </div>
         </section>
-
-        <PublicDiscoverySections
-          popularReviews={popularReviews}
-          popularLists={popularLists}
-          entryLikeCounts={entryLikeCounts}
-          viewerLikedEntries={viewerLikedEntries}
-          userId={null}
-          dishWishlistMap={new Map()}
-        />
       </div>
     );
   }
 
   // =========================================================================
-  // LOGGED-IN VIEW — PERSONALIZED FRIENDS + WISHLIST + PUBLIC DISCOVERY
+  // LOGGED-IN VIEW — PERSONALIZED FRIENDS + WISHLIST
   // =========================================================================
+  const supabase = await createClient();
   const [{ data: followingRows }, { data: followerRows }, { data: wishlistRows }] =
     await Promise.all([
       supabase
         .from("follows")
         .select("following_id")
-        .eq("follower_id", userId),
+        .eq("follower_id", userId)
+        .limit(200),
       supabase
         .from("follows")
         .select("follower_id")
-        .eq("following_id", userId),
+        .eq("following_id", userId)
+        .limit(200),
       supabase
         .from("wishlist_items")
         .select(
@@ -934,7 +395,7 @@ async function HomeContent({ searchParams }: HomePageProps) {
         )
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
-        .limit(50),
+        .limit(4),
     ]);
 
   const followedIds = (followingRows ?? []).map((r) => r.following_id);
@@ -943,20 +404,13 @@ async function HomeContent({ searchParams }: HomePageProps) {
     followedIds.filter((id) => followerSet.has(id))
   );
 
-  const dishWishlistMap = new Map<string, string>();
-  for (const row of wishlistRows ?? []) {
-    const key = `${row.place_id}::${(row.dish_name ?? "").trim().toLowerCase()}`;
-    dishWishlistMap.set(key, row.id);
-  }
-
   const friendAllowed = new Set<string>(
     includeSelf ? [userId, ...followedIds] : followedIds
   );
   const friendEntries = allEntries.filter(
-    (e) => friendAllowed.has(e.user_id) && cityMatches(e)
+    (e) => friendAllowed.has(e.user_id) && cityMatchesEntry(e, activeCity)
   );
 
-  // Popular spots among friends (aggregated strictly from followed friends' logs)
   const friendSpotAgg = new Map<
     string,
     {
@@ -994,14 +448,13 @@ async function HomeContent({ searchParams }: HomePageProps) {
     })
     .slice(0, 6);
 
-  const wishlistPreview = (wishlistRows ?? []).slice(0, 4).map((row) => {
+  const wishlistPreview = (wishlistRows ?? []).map((row) => {
     const place = Array.isArray(row.places) ? row.places[0] : row.places;
     return { ...row, place };
   });
 
   return (
     <div className="space-y-12">
-      {/* Personalized Welcome Banner */}
       <section className="space-y-4 rounded-2xl border border-border bg-surface p-5 sm:p-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
@@ -1063,7 +516,6 @@ async function HomeContent({ searchParams }: HomePageProps) {
         </nav>
       </section>
 
-      {/* Section 1: New from friends */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
@@ -1156,7 +608,6 @@ async function HomeContent({ searchParams }: HomePageProps) {
         )}
       </section>
 
-      {/* Section 2: Popular with friends (only shown when friends have logs) */}
       {popularFriendSpots.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
@@ -1202,7 +653,6 @@ async function HomeContent({ searchParams }: HomePageProps) {
         </section>
       )}
 
-      {/* Section 3: From your Want to Try list */}
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
           <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wider text-muted">
@@ -1265,23 +715,414 @@ async function HomeContent({ searchParams }: HomePageProps) {
           </div>
         )}
       </section>
-
-      <PublicDiscoverySections
-        popularReviews={popularReviews}
-        popularLists={popularLists}
-        entryLikeCounts={entryLikeCounts}
-        viewerLikedEntries={viewerLikedEntries}
-        userId={userId}
-        dishWishlistMap={dishWishlistMap}
-      />
     </div>
   );
 }
 
-function HomeSkeleton() {
+/**
+ * Independent below-the-fold stream: Popular reviews this week
+ */
+async function HomePopularReviewsSection({ searchParams }: HomePageProps) {
+  const resolved = await searchParams;
+  const rawCity = Array.isArray(resolved.city) ? resolved.city[0] : resolved.city;
+  const activeCity = rawCity?.trim() || "All";
+
+  const [{ userId }, allEntries] = await Promise.all([
+    getAuthSession(),
+    getCachedPublicRecentEntries(48),
+  ]);
+
+  const reviewedEntries = allEntries.filter(
+    (e) =>
+      cityMatchesEntry(e, activeCity) &&
+      Boolean(e.review && e.review.trim().length > 0)
+  );
+  const entryIds = reviewedEntries.map((e) => e.id);
+
+  const supabase = await createClient();
+  const [entryLikesRes, wishlistRes] = await Promise.all([
+    entryIds.length > 0
+      ? supabase
+          .from("entry_likes")
+          .select("entry_id, user_id")
+          .in("entry_id", entryIds)
+      : Promise.resolve({ data: [] }),
+    userId
+      ? supabase
+          .from("wishlist_items")
+          .select("id, place_id, dish_name")
+          .eq("user_id", userId)
+          .limit(100)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const entryLikeCounts = new Map<string, number>();
+  const viewerLikedEntries = new Set<string>();
+  for (const row of entryLikesRes.data ?? []) {
+    entryLikeCounts.set(
+      row.entry_id,
+      (entryLikeCounts.get(row.entry_id) ?? 0) + 1
+    );
+    if (userId && row.user_id === userId) viewerLikedEntries.add(row.entry_id);
+  }
+
+  const dishWishlistMap = new Map<string, string>();
+  for (const row of wishlistRes.data ?? []) {
+    const key = `${row.place_id}::${(row.dish_name ?? "").trim().toLowerCase()}`;
+    dishWishlistMap.set(key, row.id);
+  }
+
+  const fourteenDaysAgo = new Date();
+  fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+  const cutoffIso = fourteenDaysAgo.toISOString().slice(0, 10);
+
+  const byLikesThenRecency = (a: PublicFoodEntry, b: PublicFoodEntry) => {
+    const diff =
+      (entryLikeCounts.get(b.id) ?? 0) - (entryLikeCounts.get(a.id) ?? 0);
+    if (diff !== 0) return diff;
+    const dateDiff = b.logged_date.localeCompare(a.logged_date);
+    if (dateDiff !== 0) return dateDiff;
+    return b.created_at.localeCompare(a.created_at);
+  };
+
+  const recentWindowReviews = reviewedEntries
+    .filter((e) => e.logged_date >= cutoffIso)
+    .sort(byLikesThenRecency);
+
+  const popularReviews: PublicFoodEntry[] = [...recentWindowReviews];
+  if (popularReviews.length < 4) {
+    const seenIds = new Set(popularReviews.map((r) => r.id));
+    const fallbackReviews = reviewedEntries
+      .filter((e) => !seenIds.has(e.id))
+      .sort(byLikesThenRecency);
+    for (const review of fallbackReviews) {
+      if (popularReviews.length >= 4) break;
+      popularReviews.push(review);
+    }
+  }
+  popularReviews.splice(4);
+
   return (
-    <div className="space-y-8" aria-label="Loading home feed" aria-busy="true">
-      <div className="h-44 rounded-2xl border border-border bg-surface" />
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
+          Popular reviews this week
+        </h2>
+        <Link
+          href="/community?sort=popular"
+          className="text-xs font-medium text-muted hover:text-foreground"
+        >
+          More
+        </Link>
+      </div>
+
+      {popularReviews.length === 0 ? (
+        <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-border bg-surface p-6 text-center sm:flex-row sm:text-left">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-foreground">
+              Be the first to write a dish review
+            </p>
+            <p className="text-xs text-muted">
+              Log what you ordered, rate it in half-stars, and help diners skip
+              the duds.
+            </p>
+          </div>
+          <Link
+            href="/log"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-medium text-accent-fg hover:bg-accent-hover sm:min-h-9"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Write a review
+          </Link>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {popularReviews.map((entry) => {
+            const place = entry.food?.place;
+            const wishKey = place
+              ? `${place.id}::${(entry.food?.dish_name ?? "").trim().toLowerCase()}`
+              : "";
+            return (
+              <article
+                key={`rev-${entry.id}`}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4 sm:p-5"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="truncate font-display text-base font-semibold text-foreground">
+                        {entry.food?.dish_name}
+                      </h3>
+                      {place && (
+                        <Link
+                          href={`/spot/${place.id}`}
+                          className="truncate text-xs text-muted hover:text-accent"
+                        >
+                          {place.name} · {place.city}
+                        </Link>
+                      )}
+                    </div>
+                    {entry.rating !== null && (
+                      <StarDisplay
+                        rating={Number(entry.rating)}
+                        size="sm"
+                        idPrefix={`home-rev-${entry.id}`}
+                      />
+                    )}
+                  </div>
+
+                  <p className="line-clamp-4 break-words text-sm leading-relaxed text-foreground/90">
+                    {entry.review}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                  {entry.profile && (
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <Link
+                        href={`/u/${entry.profile.username}`}
+                        className="inline-flex min-w-0 items-center gap-2 text-xs text-muted hover:text-foreground"
+                      >
+                        <Avatar
+                          src={entry.profile.avatar_url}
+                          name={
+                            entry.profile.display_name || entry.profile.username
+                          }
+                          size="xs"
+                        />
+                        <span className="truncate font-medium text-foreground">
+                          {entry.profile.display_name || entry.profile.username}
+                        </span>
+                      </Link>
+                      <CuratorBadge
+                        badge={entry.profile.curator_badge}
+                        compact
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <LikeButton
+                      targetType="entry"
+                      targetId={entry.id}
+                      initialCount={entryLikeCounts.get(entry.id) ?? 0}
+                      initialLiked={viewerLikedEntries.has(entry.id)}
+                      currentUserId={userId}
+                      redirectPath="/"
+                    />
+                    {place && entry.user_id !== userId && (
+                      <WishlistButton
+                        placeId={place.id}
+                        dishName={entry.food?.dish_name ?? null}
+                        priceInr={entry.food?.price_inr ?? null}
+                        initialWishlistId={dishWishlistMap.get(wishKey) ?? null}
+                        currentUserId={userId}
+                        redirectPath="/"
+                        variant="compact"
+                      />
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Independent below-the-fold stream: Popular lists & curated city guides
+ */
+async function HomePopularListsSection() {
+  const [{ userId }, rawLists] = await Promise.all([
+    getAuthSession(),
+    getCachedPublicLists(6),
+  ]);
+
+  const listIds = rawLists.map((l) => l.id);
+  const supabase = await createClient();
+  const { data: listLikesRows } =
+    listIds.length > 0
+      ? await supabase
+          .from("list_likes")
+          .select("list_id, user_id")
+          .in("list_id", listIds)
+      : { data: [] };
+
+  const listLikeCounts = new Map<string, number>();
+  const viewerLikedLists = new Set<string>();
+  for (const row of listLikesRows ?? []) {
+    listLikeCounts.set(row.list_id, (listLikeCounts.get(row.list_id) ?? 0) + 1);
+    if (userId && row.user_id === userId) viewerLikedLists.add(row.list_id);
+  }
+
+  const popularLists = rawLists
+    .map((l) => ({
+      ...l,
+      likeCount: listLikeCounts.get(l.id) ?? 0,
+      liked: viewerLikedLists.has(l.id),
+    }))
+    .sort((a, b) => b.likeCount - a.likeCount)
+    .slice(0, 3);
+
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
+          Popular lists &amp; curated city guides
+        </h2>
+        <Link
+          href="/lists"
+          className="text-xs font-medium text-muted hover:text-foreground"
+        >
+          More
+        </Link>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        {popularLists.map((list) => (
+          <article
+            key={list.id}
+            className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4"
+          >
+            <Link
+              href={
+                list.author
+                  ? `/u/${list.author.username}/list/${list.slug}`
+                  : "/lists"
+              }
+              className="space-y-1.5"
+            >
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-accent-soft-fg">
+                <ListOrdered className="h-3 w-3" aria-hidden="true" />
+                Ranked List
+              </span>
+              <h3 className="break-words text-sm font-semibold text-foreground hover:text-accent">
+                {list.title}
+              </h3>
+              <p className="text-xs text-muted">
+                {list.itemCount} {list.itemCount === 1 ? "dish" : "dishes"}
+              </p>
+            </Link>
+
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
+              {list.author && (
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Link
+                    href={`/u/${list.author.username}`}
+                    className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted hover:text-foreground"
+                  >
+                    <Avatar
+                      src={list.author.avatar_url}
+                      name={list.author.display_name || list.author.username}
+                      size="xs"
+                    />
+                    <span className="truncate">@{list.author.username}</span>
+                  </Link>
+                  <CuratorBadge badge={list.author.curator_badge} compact />
+                </div>
+              )}
+              <LikeButton
+                targetType="list"
+                targetId={list.id}
+                initialCount={list.likeCount}
+                initialLiked={list.liked}
+                currentUserId={userId}
+                redirectPath="/"
+              />
+            </div>
+          </article>
+        ))}
+
+        {CURATED_CITY_GUIDES.slice(
+          0,
+          Math.max(0, 3 - popularLists.length) || 3
+        ).map((guide) => (
+          <Link
+            key={guide.id}
+            href={guide.href}
+            className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong"
+          >
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-accent-soft-fg">
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                Curated · {guide.cityLabel}
+              </span>
+              <h3 className="text-sm font-semibold text-foreground">
+                {guide.title}
+              </h3>
+              <p className="text-xs leading-relaxed text-muted">
+                {guide.subtitle}
+              </p>
+            </div>
+            <p className="truncate text-[11px] text-muted">
+              {guide.spotsHint.join(" · ")}
+            </p>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Static zero-query section: Community Showdowns
+ */
+function HomeShowdownsSection() {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+        <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wider text-muted">
+          <Flame className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          Community showdowns
+        </h2>
+        <Link
+          href="/explore"
+          className="text-xs font-medium text-muted hover:text-foreground"
+        >
+          Explore all
+        </Link>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        {COMMUNITY_SHOWDOWNS.map((item) => (
+          <Link
+            key={item.id}
+            href={item.href}
+            className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-5 transition-colors hover:border-border-strong"
+          >
+            <div className="space-y-1.5">
+              <span className="inline-block rounded-full border border-border bg-surface-muted px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                {item.tag}
+              </span>
+              <h3 className="text-base font-semibold tracking-tight text-foreground">
+                {item.title}
+              </h3>
+              <p className="text-xs leading-relaxed text-muted">
+                {item.description}
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
+              {item.ctaLabel}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PrimarySkeleton() {
+  return (
+    <div
+      className="animate-pulse space-y-10"
+      aria-label="Loading home feed"
+      aria-busy="true"
+    >
+      <div className="h-48 rounded-2xl border border-border bg-surface" />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[0, 1, 2, 3, 4, 5].map((k) => (
           <div
@@ -1294,10 +1135,62 @@ function HomeSkeleton() {
   );
 }
 
+function ReviewsSkeleton() {
+  return (
+    <div
+      className="animate-pulse space-y-4"
+      aria-label="Loading popular reviews"
+      aria-busy="true"
+    >
+      <div className="h-4 w-48 rounded bg-surface-muted" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {[0, 1, 2, 3].map((k) => (
+          <div
+            key={k}
+            className="h-44 rounded-xl border border-border bg-surface"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ListsSkeleton() {
+  return (
+    <div
+      className="animate-pulse space-y-4"
+      aria-label="Loading popular lists"
+      aria-busy="true"
+    >
+      <div className="h-4 w-52 rounded bg-surface-muted" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[0, 1, 2].map((k) => (
+          <div
+            key={k}
+            className="h-36 rounded-xl border border-border bg-surface"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function HomePage({ searchParams }: HomePageProps) {
   return (
-    <Suspense fallback={<HomeSkeleton />}>
-      <HomeContent searchParams={searchParams} />
-    </Suspense>
+    <div className="space-y-12">
+      <Suspense fallback={<PrimarySkeleton />}>
+        <HomePrimarySection searchParams={searchParams} />
+      </Suspense>
+
+      <Suspense fallback={<ReviewsSkeleton />}>
+        <HomePopularReviewsSection searchParams={searchParams} />
+      </Suspense>
+
+      <Suspense fallback={<ListsSkeleton />}>
+        <HomePopularListsSection />
+      </Suspense>
+
+      <HomeShowdownsSection />
+    </div>
   );
 }

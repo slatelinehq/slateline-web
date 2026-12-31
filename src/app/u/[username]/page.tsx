@@ -208,12 +208,14 @@ async function ProfileContent({ params, searchParams }: ProfilePageProps) {
       .from("follows")
       .select("follower_id")
       .eq("following_id", profile.id)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(200),
     supabase
       .from("follows")
       .select("following_id")
       .eq("follower_id", profile.id)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(200),
     userId
       ? supabase
           .from("follows")

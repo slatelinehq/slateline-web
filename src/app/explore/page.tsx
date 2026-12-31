@@ -24,10 +24,10 @@ import { VegIndicator } from "@/components/veg-indicator";
 import { WishlistButton } from "@/components/wishlist-button";
 import { getAuthSession } from "@/lib/auth";
 import {
-  MAJOR_CITIES,
   normalizeCityAlias,
   normalizeSearchQueryWithCityAliases,
 } from "@/lib/external-places";
+import { getCachedCityDirectory } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
 import { formatInr, normalizeTagSlug } from "@/lib/validators";
 
@@ -345,24 +345,12 @@ async function ExploreContent({ searchParams }: ExplorePageProps) {
       : "all";
 
   const supabase = await createClient();
-  const [{ userId }, { data: allCityRows }] = await Promise.all([
+  const [{ userId }, cityDirectory] = await Promise.all([
     getAuthSession(),
-    supabase.from("places").select("city").limit(500),
+    getCachedCityDirectory(),
   ]);
 
-  // Distinct city pills ordered with major Indian cities first
-  const extraCities = new Set<string>();
-  for (const row of allCityRows ?? []) {
-    const c = row.city?.trim();
-    if (c && !(MAJOR_CITIES as readonly string[]).includes(c)) {
-      extraCities.add(c);
-    }
-  }
-  const cityPills = [
-    "All",
-    ...MAJOR_CITIES,
-    ...Array.from(extraCities).sort((a, b) => a.localeCompare(b)),
-  ];
+  const { cityPills } = cityDirectory;
 
   const viewerFollowingSet = new Set<string>();
   const viewerSpotWishlistMap = new Map<string, string>();

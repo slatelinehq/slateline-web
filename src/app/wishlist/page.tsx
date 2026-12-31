@@ -65,7 +65,8 @@ async function WishlistContent({ searchParams }: WishlistPageProps) {
     `
     )
     .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(100);
 
   const allItems: WishlistDisplayItem[] = (data ?? []).map((row) => {
     const place = Array.isArray(row.places) ? row.places[0] : row.places;
