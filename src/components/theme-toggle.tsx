@@ -35,7 +35,7 @@ export function ThemeToggle() {
             aria-label={label}
             aria-pressed={active}
             title={value === "light" ? "Light mode" : "Dark mode"}
-            className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
+            className={`btn-tactile inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full sm:h-8 sm:w-8 ${
               active
                 ? "bg-surface text-foreground shadow-xs ring-1 ring-border"
                 : "text-muted hover:text-foreground"

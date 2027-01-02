@@ -102,7 +102,7 @@ export function LikeButton({
           ? `Unlike this ${targetType} (${count} likes)`
           : `Like this ${targetType} (${count} likes)`
       }
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-medium transition-colors disabled:opacity-60 ${sizeClasses} ${
+      className={`btn-tactile inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border font-medium disabled:opacity-60 ${sizeClasses} ${
         liked
           ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
           : "border-border bg-background text-muted hover:border-border-strong hover:text-foreground"

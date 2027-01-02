@@ -10,7 +10,7 @@ import {
   User,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { createClient } from "@/lib/supabase/client";
@@ -26,23 +26,24 @@ export function NavbarUserMenu({
   displayName,
   avatarUrl = null,
 }: NavbarUserMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [openForPath, setOpenForPath] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
+  const pathname = usePathname();
+  const open = openForPath === pathname;
 
   useEffect(() => {
     if (!open) return;
 
     function handleClickOutside(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setOpen(false);
+        setOpenForPath(null);
       }
     }
 
     function handleEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setOpen(false);
+        setOpenForPath(null);
       }
     }
 
@@ -58,31 +59,36 @@ export function NavbarUserMenu({
     setSigningOut(true);
     const supabase = createClient();
     await supabase.auth.signOut();
-    setOpen(false);
-    router.push("/");
-    router.refresh();
+    setOpenForPath(null);
+    // Hard reload clears cached SSR auth state across desktop & mobile navbars atomically
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/");
   }
 
   return (
     <div ref={menuRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() =>
+          setOpenForPath((prev) => (prev === pathname ? null : pathname))
+        }
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`Account menu for @${username}`}
-        className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-2.5 text-sm font-medium text-foreground transition-colors hover:border-border-strong sm:h-9"
+        className={`inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-2.5 text-sm font-medium text-foreground shadow-2xs transition-all duration-200 ease-out active:scale-[0.97] sm:h-9 ${
+          open
+            ? "border-accent/40 bg-surface-muted/90"
+            : "border-border bg-surface hover:border-border-strong hover:bg-surface-muted/60"
+        }`}
       >
-        <Avatar
-          src={avatarUrl}
-          name={displayName || username}
-          size="xs"
-        />
+        <Avatar src={avatarUrl} name={displayName || username} size="xs" />
         <span className="max-w-[100px] truncate lg:max-w-[132px]">
           @{username}
         </span>
         <ChevronDown
-          className="h-3.5 w-3.5 shrink-0 text-muted"
+          className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-200 ease-out ${
+            open ? "rotate-180 text-accent" : ""
+          }`}
           aria-hidden="true"
         />
       </button>
@@ -90,9 +96,9 @@ export function NavbarUserMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-56 rounded-xl border border-border bg-surface p-1.5 shadow-sm"
+          className="glossy-popover animate-surface-in absolute right-0 mt-2 w-56 origin-top-right rounded-2xl p-1.5"
         >
-          <div className="border-b border-border px-3 py-2">
+          <div className="border-b border-border/80 px-3 py-2">
             <p className="truncate text-sm font-semibold text-foreground">
               {displayName || username}
             </p>
@@ -103,8 +109,8 @@ export function NavbarUserMenu({
             <Link
               href={`/u/${username}`}
               role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-surface-muted sm:min-h-9"
+              onClick={() => setOpenForPath(null)}
+              className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-foreground transition-all duration-150 ease-out hover:bg-surface-muted/90 active:scale-[0.98] sm:min-h-9"
             >
               <User className="h-4 w-4 text-muted" aria-hidden="true" />
               Profile
@@ -112,8 +118,8 @@ export function NavbarUserMenu({
             <Link
               href={`/u/${username}?tab=diary`}
               role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-surface-muted sm:min-h-9"
+              onClick={() => setOpenForPath(null)}
+              className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-foreground transition-all duration-150 ease-out hover:bg-surface-muted/90 active:scale-[0.98] sm:min-h-9"
             >
               <CalendarDays className="h-4 w-4 text-muted" aria-hidden="true" />
               Diary
@@ -121,8 +127,8 @@ export function NavbarUserMenu({
             <Link
               href={`/u/${username}?tab=wishlist`}
               role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-surface-muted sm:min-h-9"
+              onClick={() => setOpenForPath(null)}
+              className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-foreground transition-all duration-150 ease-out hover:bg-surface-muted/90 active:scale-[0.98] sm:min-h-9"
             >
               <Bookmark className="h-4 w-4 text-muted" aria-hidden="true" />
               Want to Try
@@ -130,8 +136,8 @@ export function NavbarUserMenu({
             <Link
               href="/lists/new"
               role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-surface-muted sm:min-h-9"
+              onClick={() => setOpenForPath(null)}
+              className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-foreground transition-all duration-150 ease-out hover:bg-surface-muted/90 active:scale-[0.98] sm:min-h-9"
             >
               <ListPlus className="h-4 w-4 text-muted" aria-hidden="true" />
               New list
@@ -139,8 +145,8 @@ export function NavbarUserMenu({
             <Link
               href="/settings"
               role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-surface-muted sm:min-h-9"
+              onClick={() => setOpenForPath(null)}
+              className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-foreground transition-all duration-150 ease-out hover:bg-surface-muted/90 active:scale-[0.98] sm:min-h-9"
             >
               <Settings className="h-4 w-4 text-muted" aria-hidden="true" />
               Settings
@@ -150,7 +156,7 @@ export function NavbarUserMenu({
               role="menuitem"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-danger transition-colors hover:bg-danger-bg disabled:opacity-60 sm:min-h-9"
+              className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-danger transition-all duration-150 ease-out hover:bg-danger-bg active:scale-[0.98] disabled:opacity-60 sm:min-h-9"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               {signingOut ? "Signing out..." : "Sign out"}

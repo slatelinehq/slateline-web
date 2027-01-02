@@ -2,7 +2,7 @@
 
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { VegIndicator } from "@/components/veg-indicator";
 import { MAJOR_CITIES } from "@/lib/external-places";
@@ -13,7 +13,6 @@ type AuthMode = "signin" | "signup";
 type UsernameStatus = "idle" | "checking" | "available" | "taken" | "invalid";
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams.get("next"), "/");
   const urlError = searchParams.get("error");
@@ -97,6 +96,13 @@ export function LoginForm() {
 
     if (mode === "signin") {
       setSubmitting(true);
+      const safeTarget =
+        nextPath === "/login" ||
+        nextPath.startsWith("/login?") ||
+        nextPath.startsWith("/login/")
+          ? "/"
+          : nextPath;
+
       try {
         const { error } = await supabase.auth.signInWithPassword({
           email: trimmedEmail,
@@ -104,11 +110,15 @@ export function LoginForm() {
         });
         if (error) {
           setErrorMessage(error.message);
+          setSubmitting(false);
           return;
         }
-        router.push(nextPath);
-        router.refresh();
-      } finally {
+        window.location.assign(safeTarget);
+        return;
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Could not sign in."
+        );
         setSubmitting(false);
       }
       return;
@@ -195,14 +205,24 @@ export function LoginForm() {
           })
           .eq("id", data.user.id);
 
-        router.push(nextPath);
-        router.refresh();
+        const safeTarget =
+          nextPath === "/login" ||
+          nextPath.startsWith("/login?") ||
+          nextPath.startsWith("/login/")
+            ? "/"
+            : nextPath;
+        window.location.assign(safeTarget);
+        return;
       } else {
         setInfoMessage(
           `Account created for @${userCheck.value}. Check ${trimmedEmail} to confirm your email address, then sign in.`
         );
+        setSubmitting(false);
       }
-    } finally {
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not create account."
+      );
       setSubmitting(false);
     }
   }
@@ -577,12 +597,18 @@ export function LoginForm() {
         <button
           type="submit"
           disabled={submitting || (mode === "signup" && usernameStatus === "taken")}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-60"
+          className="btn-primary-gloss btn-tactile inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-medium text-accent-fg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting && (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           )}
-          {mode === "signin" ? "Sign in" : "Create account"}
+          {submitting
+            ? mode === "signin"
+              ? "Signing in…"
+              : "Creating account…"
+            : mode === "signin"
+              ? "Sign in"
+              : "Create account"}
         </button>
       </form>
 

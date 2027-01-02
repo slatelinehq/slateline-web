@@ -254,7 +254,7 @@ export function SpotMenuBrowser({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setActiveCategory(cat)}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-8 ${
+                className={`btn-tactile inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap sm:min-h-8 ${
                   isActive
                     ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
                     : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"

@@ -92,7 +92,7 @@ export function FavoriteToggleButton({
         aria-pressed={isFav}
         aria-label={isFav ? "Unpin from favorites" : "Pin to favorites"}
         title={isFav ? "Pinned favorite (click to unpin)" : "Pin to Top-4 Favorites"}
-        className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-60 sm:h-7 sm:w-7 ${
+        className={`btn-tactile inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border disabled:opacity-60 sm:h-7 sm:w-7 ${
           isFav
             ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
             : "border-border bg-background text-muted hover:border-border-strong hover:text-foreground"

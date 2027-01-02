@@ -95,7 +95,7 @@ export function HorizontalPillRail({
             type="button"
             onClick={() => scrollByOffset(-240)}
             aria-label="Scroll left"
-            className={`pointer-events-auto inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-border text-foreground shadow-xs transition-colors hover:border-border-strong hover:text-accent ${btnBgClass}`}
+            className={`btn-tactile pointer-events-auto inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-border text-foreground shadow-xs hover:border-border-strong hover:text-accent ${btnBgClass}`}
           >
             <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -110,7 +110,7 @@ export function HorizontalPillRail({
             type="button"
             onClick={() => scrollByOffset(240)}
             aria-label="Scroll right"
-            className={`pointer-events-auto inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-border text-foreground shadow-xs transition-colors hover:border-border-strong hover:text-accent ${btnBgClass}`}
+            className={`btn-tactile pointer-events-auto inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-border text-foreground shadow-xs hover:border-border-strong hover:text-accent ${btnBgClass}`}
           >
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

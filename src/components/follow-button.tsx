@@ -93,10 +93,10 @@ export function FollowButton({
             ? `Unfollow @${targetUsername}`
             : `Follow @${targetUsername}`
         }
-        className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-medium whitespace-nowrap transition-colors disabled:opacity-60 ${sizeClasses} ${
+        className={`btn-tactile inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border font-medium whitespace-nowrap disabled:opacity-60 ${sizeClasses} ${
           isFollowing
             ? "border-border bg-surface-muted text-foreground hover:border-danger-border hover:bg-danger-bg hover:text-danger"
-            : "border-accent bg-accent text-accent-fg hover:bg-accent-hover"
+            : "btn-primary-gloss border-accent bg-accent text-accent-fg hover:bg-accent-hover"
         }`}
       >
         {pending ? (

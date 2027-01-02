@@ -75,7 +75,7 @@ export function EntryCard({
   const isOwner = Boolean(currentUserId && currentUserId === entry.user_id);
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-all duration-200 hover:border-accent/50 hover:shadow-xs">
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-sm">
       {entry.food?.photo_url && (
         <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-border bg-surface-muted">
           <Image

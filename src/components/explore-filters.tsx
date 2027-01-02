@@ -103,7 +103,7 @@ export function ExploreFilters({ state }: { state: ExploreFilterState }) {
                 sort: "popular",
               })
             }
-            className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-medium text-muted transition-colors hover:border-border-strong hover:text-foreground sm:min-h-7"
+            className="btn-tactile inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-medium text-muted hover:border-border-strong hover:text-foreground sm:min-h-7"
           >
             <X className="h-3 w-3" aria-hidden="true" />
             Clear filters
@@ -168,7 +168,7 @@ export function ExploreFilters({ state }: { state: ExploreFilterState }) {
           type="button"
           aria-pressed={state.hasMenu}
           onClick={() => update({ hasMenu: !state.hasMenu })}
-          className={`inline-flex min-h-11 items-center justify-center rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-9 ${
+          className={`btn-tactile inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border px-3 text-xs font-medium whitespace-nowrap sm:min-h-9 ${
             state.hasMenu
               ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
               : "border-border bg-background text-muted hover:border-border-strong hover:text-foreground"
@@ -181,7 +181,7 @@ export function ExploreFilters({ state }: { state: ExploreFilterState }) {
           type="button"
           aria-pressed={state.loggedOnly}
           onClick={() => update({ loggedOnly: !state.loggedOnly })}
-          className={`inline-flex min-h-11 items-center justify-center rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-9 ${
+          className={`btn-tactile inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border px-3 text-xs font-medium whitespace-nowrap sm:min-h-9 ${
             state.loggedOnly
               ? "border-accent/40 bg-accent-soft text-accent-soft-fg"
               : "border-border bg-background text-muted hover:border-border-strong hover:text-foreground"
